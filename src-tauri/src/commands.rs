@@ -1,0 +1,406 @@
+//! Points d'entrée appelés par l'interface. Aucun ne renvoie de clé.
+
+use crate::{
+    agent::Agent,
+    config::{self, PluginSettings, ProviderInfo, Settings, TeamLimits},
+    error::{AppError, Result},
+    memory::{ActionRow, Conversation, Memory, MessageRow, ProjectTask, RunRow, Store},
+    providers::ModelInfo,
+    security::{
+        approval::{Approvals, Decision, PendingApproval},
+        paths,
+        secrets::SecretStore,
+    },
+    team::{self, Artifact, ArtifactInfo, FileVersion, MemberStatus, Mission, Profile, Task, Team, TeamMemory, TeamMessage},
+    tools,
+};
+use serde::Serialize;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+pub struct AppState {
+    pub store: Arc<Store>,
+    pub secrets: Arc<dyn SecretStore>,
+    pub approvals: Arc<Approvals>,
+    pub agent: Arc<Agent>,
+    pub team: Arc<Team>,
+}
+
+type App<'a> = State<'a, AppState>;
+
+#[derive(Serialize)]
+pub struct PluginView {
+    id: &'static str,
+    name: &'static str,
+    description: &'static str,
+    core: bool,
+    tools: Vec<&'static str>,
+    settings: PluginSettings,
+}
+
+#[derive(Serialize)]
+pub struct Bootstrap {
+    version: &'static str,
+    settings: Settings,
+    providers: Vec<ProviderInfo>,
+    plugins: Vec<PluginView>,
+    /// Secrets présents dans le coffre : noms uniquement.
+    secrets: BTreeMap<String, bool>,
+}
+
+fn secret_names(settings: &Settings) -> Vec<String> {
+    config::providers()
+        .into_iter()
+        .filter(|p| p.needs_key)
+        .map(|p| format!("provider:{}", p.id))
+        .chain(["search:brave".into(), "search:tavily".into()])
+        .chain(settings.connectors.iter().map(|c| format!("connector:{}", c.id)))
+        .collect()
+}
+
+fn snapshot(state: &AppState) -> Result<Bootstrap> {
+    let settings = state.store.settings()?;
+    let mut secrets = BTreeMap::new();
+    for name in secret_names(&settings) {
+        let present = state.secrets.get(&name).map_err(AppError::Msg)?.is_some();
+        secrets.insert(name, present);
+    }
+    Ok(Bootstrap {
+        version: env!("CARGO_PKG_VERSION"),
+        providers: config::providers(),
+        plugins: tools::plugins()
+            .into_iter()
+            .map(|p| PluginView {
+                id: p.id,
+                name: p.name,
+                description: p.description,
+                core: p.core,
+                tools: p.tools.iter().map(|t| t.spec().name).collect(),
+                settings: settings.plugin(p.id),
+            })
+            .collect(),
+        secrets,
+        settings,
+    })
+}
+
+#[tauri::command]
+pub async fn bootstrap(state: App<'_>) -> Result<Bootstrap> {
+    snapshot(&state)
+}
+
+#[tauri::command]
+pub async fn save_settings(state: App<'_>, settings: Settings) -> Result<Bootstrap> {
+    settings.validate().map_err(AppError::Msg)?;
+    // Le secret d'un connecteur supprimé, ou dont l'adresse change, ne doit pas rester utilisable.
+    for old in state.store.settings()?.connectors {
+        let same = settings.connectors.iter().any(|c| c.id == old.id && c.base_url == old.base_url);
+        if !same {
+            state.secrets.delete(&format!("connector:{}", old.id)).map_err(AppError::Msg)?;
+        }
+    }
+    state.store.save_settings(&settings)?;
+    snapshot(&state)
+}
+
+#[tauri::command]
+pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<Bootstrap> {
+    if !secret_names(&state.store.settings()?).contains(&name) {
+        return Err(AppError::msg("Secret inconnu"));
+    }
+    let value = value.trim();
+    if value.is_empty() {
+        state.secrets.delete(&name).map_err(AppError::Msg)?;
+    } else if value.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(AppError::msg("La clé contient des espaces ou des caractères invalides."));
+    } else {
+        state.secrets.set(&name, value).map_err(AppError::Msg)?;
+    }
+    snapshot(&state)
+}
+
+#[tauri::command]
+pub async fn list_models(state: App<'_>, provider: String) -> Result<Vec<ModelInfo>> {
+    let settings = state.store.settings()?;
+    let p = state.agent.provider(&settings, &provider).map_err(|e| AppError::msg(e.to_string()))?;
+    p.list_models().await.map_err(|e| AppError::msg(e.to_string()))
+}
+
+#[derive(Serialize)]
+pub struct ConversationView {
+    conversation: Conversation,
+    messages: Vec<MessageRow>,
+    runs: Vec<RunRow>,
+    actions: Vec<ActionRow>,
+    approvals: Vec<PendingApproval>,
+    running: bool,
+    tasks: Vec<ProjectTask>,
+}
+
+#[tauri::command]
+pub async fn list_conversations(state: App<'_>, query: String) -> Result<Vec<Conversation>> {
+    state.store.conversations(&query)
+}
+
+#[tauri::command]
+pub async fn open_conversation(state: App<'_>, id: String) -> Result<ConversationView> {
+    let conversation = state.store.conversation(&id)?;
+    let tasks = match &conversation.workspace {
+        Some(w) => state.store.project_tasks(w)?,
+        None => vec![],
+    };
+    Ok(ConversationView {
+        messages: state.store.messages(&id)?,
+        runs: state.store.runs(&id)?,
+        actions: state.store.actions(&id)?,
+        approvals: state.approvals.for_conversation(&id),
+        running: state.agent.is_running(&id),
+        conversation,
+        tasks,
+    })
+}
+
+#[tauri::command]
+pub async fn create_conversation(state: App<'_>, workspace: Option<String>) -> Result<Conversation> {
+    let ws = workspace.map(|w| paths::check_workspace(&w)).transpose().map_err(AppError::Msg)?;
+    state.store.create_conversation("Nouvelle conversation", ws.map(|w| w.to_string_lossy().into_owned()).as_deref())
+}
+
+#[tauri::command]
+pub async fn rename_conversation(state: App<'_>, id: String, title: String) -> Result<()> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(AppError::msg("Le titre est vide."));
+    }
+    state.store.rename_conversation(&id, title)
+}
+
+#[tauri::command]
+pub async fn delete_conversation(state: App<'_>, id: String) -> Result<()> {
+    if state.agent.is_running(&id) {
+        return Err(AppError::msg("Arrêtez d'abord la tâche en cours."));
+    }
+    state.store.delete_conversation(&id)
+}
+
+/// Ouvre le sélecteur de dossier de Windows. `None` si l'utilisateur annule.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Result<Option<String>> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_title("Choisir le dossier de travail").pick_folder(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(picked) = rx.await.ok().flatten() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| AppError::msg(e.to_string()))?;
+    let path = paths::check_workspace(&path.to_string_lossy()).map_err(AppError::Msg)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub async fn set_workspace(state: App<'_>, id: String, path: Option<String>) -> Result<Option<String>> {
+    if state.agent.is_running(&id) {
+        return Err(AppError::msg("Le dossier ne peut pas changer pendant une tâche."));
+    }
+    let path = path.map(|p| paths::check_workspace(&p)).transpose().map_err(AppError::Msg)?;
+    let path = path.map(|p| p.to_string_lossy().into_owned());
+    state.store.set_workspace(&id, path.as_deref())?;
+    Ok(path)
+}
+
+#[tauri::command]
+pub async fn send_message(state: App<'_>, id: String, text: String) -> Result<RunRow> {
+    state.agent.start(&id, &text)
+}
+
+#[tauri::command]
+pub async fn stop_run(state: App<'_>, id: String) -> Result<bool> {
+    Ok(state.agent.stop(&id))
+}
+
+#[tauri::command]
+pub async fn resolve_approval(state: App<'_>, id: String, decision: Decision) -> Result<bool> {
+    Ok(state.approvals.resolve(&id, decision))
+}
+
+#[tauri::command]
+pub async fn list_memories(state: App<'_>, query: String) -> Result<Vec<Memory>> {
+    state.store.memories(&query)
+}
+
+#[tauri::command]
+pub async fn add_memory(state: App<'_>, kind: String, content: String) -> Result<Memory> {
+    state.store.add_memory(&kind, &content, None)
+}
+
+#[tauri::command]
+pub async fn update_memory(state: App<'_>, id: String, content: String) -> Result<()> {
+    state.store.update_memory(&id, &content)
+}
+
+#[tauri::command]
+pub async fn delete_memory(state: App<'_>, id: String) -> Result<bool> {
+    state.store.delete_memory(&id)
+}
+
+#[tauri::command]
+pub async fn list_actions(state: App<'_>) -> Result<Vec<ActionRow>> {
+    state.store.recent_actions(500)
+}
+
+/// Ouvre un lien dans le navigateur par défaut.
+#[tauri::command]
+pub async fn open_link(app: AppHandle, url: String) -> Result<()> {
+    let parsed = url::Url::parse(&url).map_err(|_| AppError::msg("Lien invalide"))?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err(AppError::msg("Seuls les liens web peuvent être ouverts."));
+    }
+    app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| AppError::msg(e.to_string()))
+}
+
+// --- Équipe
+
+#[derive(Serialize)]
+pub struct TeamOverview {
+    agents: Vec<Profile>,
+    missions: Vec<Mission>,
+    running: Vec<String>,
+    avatars: &'static [&'static str],
+    tools: Vec<&'static str>,
+}
+
+#[tauri::command]
+pub async fn team_overview(state: App<'_>) -> Result<TeamOverview> {
+    let mut tools: Vec<_> = team::profile::assignable_tools().into_iter().collect();
+    tools.sort_unstable();
+    Ok(TeamOverview {
+        agents: state.store.agents()?,
+        missions: state.store.missions()?,
+        running: state.team.running(),
+        avatars: team::profile::AVATARS,
+        tools,
+    })
+}
+
+#[tauri::command]
+pub async fn save_agent(state: App<'_>, profile: Profile) -> Result<Profile> {
+    state.team.save_agent(profile)
+}
+
+#[tauri::command]
+pub async fn duplicate_agent(state: App<'_>, id: String) -> Result<Profile> {
+    state.team.duplicate_agent(&id)
+}
+
+#[tauri::command]
+pub async fn delete_agent(state: App<'_>, id: String) -> Result<()> {
+    state.team.delete_agent(&id)
+}
+
+#[derive(Serialize)]
+pub struct AgentHistory {
+    memories: Vec<TeamMemory>,
+    tasks: Vec<Task>,
+}
+
+/// Mémoire et missions d'un agent, ou mémoire partagée si `id` est vide.
+#[tauri::command]
+pub async fn agent_history(state: App<'_>, id: Option<String>) -> Result<AgentHistory> {
+    Ok(AgentHistory {
+        memories: state.store.team_memories(id.as_deref())?,
+        tasks: id.map(|id| state.store.agent_tasks(&id, 50)).transpose()?.unwrap_or_default(),
+    })
+}
+
+#[tauri::command]
+pub async fn add_team_memory(state: App<'_>, agent_id: Option<String>, content: String) -> Result<TeamMemory> {
+    state.store.add_team_memory(agent_id.as_deref(), "l'utilisateur", None, &content)
+}
+
+#[tauri::command]
+pub async fn delete_team_memory(state: App<'_>, id: String) -> Result<()> {
+    state.store.delete_team_memory(&id)
+}
+
+#[derive(Serialize)]
+pub struct MissionView {
+    mission: Mission,
+    running: bool,
+    tasks: Vec<Task>,
+    messages: Vec<TeamMessage>,
+    artifacts: Vec<ArtifactInfo>,
+    files: Vec<FileVersion>,
+    actions: Vec<ActionRow>,
+    approvals: Vec<PendingApproval>,
+    statuses: HashMap<String, (MemberStatus, String)>,
+}
+
+#[tauri::command]
+pub async fn open_mission(state: App<'_>, id: String) -> Result<MissionView> {
+    let mission = state.store.mission(&id)?;
+    let approvals =
+        mission.members.iter().flat_map(|m| state.approvals.for_conversation(&team::session_id(&id, &m.id))).collect();
+    Ok(MissionView {
+        running: state.team.is_running(&id),
+        tasks: state.store.mission_tasks(&id)?,
+        messages: state.store.team_messages(&id)?,
+        artifacts: state.store.artifacts(&id)?,
+        files: state.store.file_versions(&id)?,
+        actions: state.store.mission_actions(&id)?,
+        statuses: state.team.statuses(&id),
+        approvals,
+        mission,
+    })
+}
+
+#[tauri::command]
+pub async fn start_mission(state: App<'_>, objective: String, workspace: Option<String>, limits: TeamLimits) -> Result<Mission> {
+    state.team.start(&objective, workspace.as_deref(), limits)
+}
+
+#[tauri::command]
+pub async fn stop_mission(state: App<'_>, id: String) -> Result<bool> {
+    Ok(state.team.stop(&id))
+}
+
+/// Arrêt d'urgence : toutes les missions et toutes les conversations.
+#[tauri::command]
+pub async fn stop_everything(state: App<'_>) -> Result<usize> {
+    let missions = state.team.running();
+    for id in &missions {
+        state.team.stop(id);
+    }
+    Ok(missions.len() + state.agent.stop_all())
+}
+
+#[tauri::command]
+pub async fn delete_mission(state: App<'_>, id: String) -> Result<()> {
+    if state.team.is_running(&id) {
+        return Err(AppError::msg("Arrêtez d'abord la mission."));
+    }
+    state.store.delete_mission(&id)
+}
+
+#[tauri::command]
+pub async fn say_to_agent(state: App<'_>, mission_id: String, agent_id: String, text: String) -> Result<()> {
+    state.team.say(&mission_id, &agent_id, &text)
+}
+
+#[tauri::command]
+pub async fn read_artifact(state: App<'_>, mission_id: String, name: String, version: Option<i64>) -> Result<Artifact> {
+    state.store.artifact(&mission_id, &name, version)
+}
+
+#[tauri::command]
+pub async fn read_file_version(state: App<'_>, mission_id: String, path: String, version: i64) -> Result<Option<String>> {
+    state.store.file_content(&mission_id, &path, version)
+}
+
+#[tauri::command]
+pub async fn restore_file_version(state: App<'_>, mission_id: String, path: String, version: i64) -> Result<FileVersion> {
+    state.team.restore_file(&mission_id, &path, version)
+}

@@ -1,0 +1,206 @@
+use super::*;
+use crate::security::{
+    paths,
+    process::{self, End},
+};
+use regex::Regex;
+use serde_json::json;
+use std::{fmt::Write as _, sync::LazyLock, time::Duration};
+
+fn assess_command(command: &str, cwd: &Path) -> Result<Assessment, String> {
+    if command.trim().is_empty() {
+        return Err("La commande est vide.".into());
+    }
+    if let Some(why) = process::blocked_reason(command) {
+        return Err(format!("Commande bloquée par MOCHI : {why}. Si c'est voulu, l'utilisateur doit la lancer lui-même."));
+    }
+    let preview = Preview::Command { command: command.into(), cwd: cwd.display().to_string() };
+    // L'autorisation « pour la tâche » ne vaut que pour cette commande exacte, dans ce dossier.
+    Ok(Assessment::ask(Risk::Sensitive, "La commande s'exécute avec vos droits Windows.", preview)
+        .grant(format!("cmd:{}:{command}", cwd.display())))
+}
+
+async fn execute(ctx: &ToolCtx, command: &str, cwd: &Path, secs: u64) -> Result<(process::Outcome, Effect), String> {
+    let out = ctx.output.clone();
+    let result = process::run(command, cwd, Duration::from_secs(secs), &ctx.cancel, &move |c| out(c)).await?;
+    let exit_code = if let End::Exited(c) = result.end { Some(c) } else { None };
+    Ok((result, Effect::Command { command: command.into(), exit_code }))
+}
+
+fn describe(end: End, secs: u64) -> String {
+    match end {
+        End::Exited(0) => "Code de sortie : 0 (succès)".into(),
+        End::Exited(c) => format!("Code de sortie : {c} (échec)"),
+        End::TimedOut => format!("Commande arrêtée après {secs} s"),
+        End::Cancelled => "Commande arrêtée par l'utilisateur".into(),
+    }
+}
+
+pub struct RunCommand;
+
+#[async_trait]
+impl Tool for RunCommand {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "run_command",
+            description: "Exécute une commande Windows PowerShell 5.1 dans le dossier de travail et renvoie sa sortie et son code. Non interactive : aucune saisie possible, et tout processus laissé en arrière-plan est arrêté à la fin. Enchaîne avec `;` (`&&` n'existe pas dans cette version). Pour lire ou modifier des fichiers, utilise les outils de fichiers.",
+            schema: json!({"type": "object", "required": ["command"], "properties": {
+                "command": {"type": "string"},
+                "cwd": {"type": "string", "description": "Sous-dossier où l'exécuter"},
+                "timeout_seconds": {"type": "integer", "description": "Délai maximal, borné par les réglages"}
+            }}),
+        }
+    }
+    fn label(&self, input: &Value) -> String {
+        format!("Exécuter {}", short(s(input, "command"), 90))
+    }
+    async fn assess(&self, ctx: &ToolCtx, input: &Value) -> Result<Assessment, String> {
+        assess_command(s(input, "command"), &paths::resolve(ctx.root()?, s(input, "cwd"))?)
+    }
+    async fn run(&self, ctx: &ToolCtx, input: &Value, _: &Assessment) -> Result<ToolOutput, String> {
+        let cwd = paths::resolve(ctx.root()?, s(input, "cwd"))?;
+        let max = ctx.settings.command_timeout_secs;
+        let secs = input["timeout_seconds"].as_u64().unwrap_or(max).clamp(1, max);
+        let (r, effect) = execute(ctx, s(input, "command"), &cwd, secs).await?;
+        let body = if r.output.trim().is_empty() { "[aucune sortie]" } else { r.output.trim_end() };
+        Ok(ToolOutput {
+            text: format!("{}\n\n{body}", describe(r.end, secs)),
+            failed: r.end != End::Exited(0),
+            effects: vec![effect],
+            signal: None,
+        })
+    }
+}
+
+pub struct Diagnose;
+
+/// Choisit la commande de vérification selon les fichiers présents.
+fn check_command(dir: &Path, kind: &str) -> Result<String, String> {
+    let has = |f: &str| dir.join(f).exists();
+    if has("Cargo.toml") {
+        return Ok(match kind {
+            "test" => "cargo test --color never",
+            "lint" => "cargo clippy --all-targets --message-format short --color never",
+            _ => "cargo check --all-targets --message-format short --color never",
+        }
+        .into());
+    }
+    if has("package.json") {
+        let v: Value = std::fs::read_to_string(dir.join("package.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .ok_or("package.json est illisible.")?;
+        let names: &[&str] = match kind {
+            "test" => &["test"],
+            "lint" => &["lint"],
+            _ => &["typecheck", "type-check", "check"],
+        };
+        if let Some(n) = names.iter().find(|n| v["scripts"][**n].is_string()) {
+            return Ok(format!("npm run --silent {n}"));
+        }
+        if kind == "check" && has("tsconfig.json") {
+            return Ok("npx --no-install tsc --noEmit --pretty false".into());
+        }
+        if kind == "check" && v["scripts"]["build"].is_string() {
+            return Ok("npm run --silent build".into());
+        }
+        return Err(format!("package.json ne définit pas de script pour « {kind} »."));
+    }
+    if has("go.mod") {
+        return Ok(if kind == "test" { "go test ./..." } else { "go vet ./..." }.into());
+    }
+    let python = has("pyproject.toml")
+        || has("requirements.txt")
+        || std::fs::read_dir(dir).is_ok_and(|d| d.flatten().any(|e| e.path().extension().is_some_and(|x| x == "py")));
+    if python {
+        return match kind {
+            "test" if has("tests") => Ok("python -m unittest discover -s tests -t .".into()),
+            "test" => Ok("python -m unittest discover".into()),
+            "lint" => Err("Aucun lint par défaut pour Python : utilise `run_command` avec l'outil du projet.".into()),
+            _ => Ok("python -m compileall -q .".into()),
+        };
+    }
+    Err("Type de projet non reconnu. Utilise `run_command` avec la commande adaptée, ou précise `path`.".into())
+}
+
+/// Repère `fichier:ligne:col: message`, `fichier(ligne,col): message` et le format Python.
+fn problems(output: &str) -> Vec<String> {
+    static LINE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r#"(?m)^\s*(?:(?P<a>[^\s:(][^:(\n]*\.\w+):(?P<al>\d+)(?::\d+)?:?\s+(?P<am>\S.*)|(?P<b>[^\s(][^(\n]*\.\w+)\((?P<bl>\d+),\d+\):\s*(?P<bm>.+)|File "(?P<c>[^"]+)", line (?P<cl>\d+).*)$"#,
+        )
+        .unwrap()
+    });
+    let mut out: Vec<String> = vec![];
+    for c in LINE.captures_iter(output) {
+        let g = |k: &str| c.name(k).map(|m| m.as_str().trim().to_string());
+        let item = if let Some(f) = g("a") {
+            format!("{f}:{} {}", g("al").unwrap_or_default(), g("am").unwrap_or_default())
+        } else if let Some(f) = g("b") {
+            format!("{f}:{} {}", g("bl").unwrap_or_default(), g("bm").unwrap_or_default())
+        } else {
+            format!("{}:{}", g("c").unwrap_or_default(), g("cl").unwrap_or_default())
+        };
+        if !out.contains(&item) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+#[async_trait]
+impl Tool for Diagnose {
+    fn spec(&self) -> ToolSpec {
+        ToolSpec {
+            name: "diagnose",
+            description: "Détecte le type de projet (Rust, Node, Go, Python), lance la vérification adaptée et extrait les erreurs avec leur fichier et leur ligne. `check` compile ou vérifie les types, `lint` analyse le style, `test` lance les tests.",
+            schema: json!({"type": "object", "required": ["kind"], "properties": {
+                "kind": {"type": "string", "enum": ["check", "lint", "test"]},
+                "path": {"type": "string", "description": "Dossier contenant le manifeste, `.` par défaut"}
+            }}),
+        }
+    }
+    fn label(&self, input: &Value) -> String {
+        match s(input, "kind") {
+            "test" => "Lancer les tests",
+            "lint" => "Lancer le lint",
+            _ => "Vérifier la compilation",
+        }
+        .into()
+    }
+    async fn assess(&self, ctx: &ToolCtx, input: &Value) -> Result<Assessment, String> {
+        let dir = paths::resolve(ctx.root()?, s(input, "path"))?;
+        assess_command(&check_command(&dir, s(input, "kind"))?, &dir)
+    }
+    async fn run(&self, ctx: &ToolCtx, input: &Value, approved: &Assessment) -> Result<ToolOutput, String> {
+        let dir = paths::resolve(ctx.root()?, s(input, "path"))?;
+        // La commande exécutée est exactement celle qui a été affichée.
+        let Preview::Command { command, .. } = &approved.preview else { return Err("Aperçu manquant.".into()) };
+        let secs = ctx.settings.command_timeout_secs;
+        let (r, effect) = execute(ctx, command, &dir, secs).await?;
+        let found = problems(&r.output);
+        let mut text = format!("Commande : {command}\n{}\n", describe(r.end, secs));
+        if !found.is_empty() {
+            let _ = writeln!(text, "\nEmplacements signalés ({}) :", found.len());
+            for p in found.iter().take(60) {
+                let _ = writeln!(text, "- {p}");
+            }
+        }
+        let _ = write!(text, "\nSortie :\n{}", if r.output.trim().is_empty() { "[aucune sortie]" } else { r.output.trim_end() });
+        Ok(ToolOutput { text, failed: r.end != End::Exited(0), effects: vec![effect], signal: None })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extrait_les_erreurs() {
+        let out = "src\\main.rs:3:5: error[E0425]: cannot find value `x`\nsrc/app.ts(12,7): error TS2322: Type\n  File \"C:\\p\\main.py\", line 8, in <module>\nrien ici\nFinished dev in 0.3s";
+        assert_eq!(
+            problems(out),
+            ["src\\main.rs:3 error[E0425]: cannot find value `x`", "src/app.ts:12 error TS2322: Type", "C:\\p\\main.py:8"]
+        );
+    }
+}

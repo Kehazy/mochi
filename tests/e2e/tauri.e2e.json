@@ -1,0 +1,7 @@
+{
+  "app": {
+    "windows": [
+      { "title": "MOCHI (test)", "width": 1320, "height": 840, "minWidth": 820, "minHeight": 560, "backgroundColor": "#131214", "dragDropEnabled": false, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9333" }
+    ]
+  }
+}

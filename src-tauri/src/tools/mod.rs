@@ -1,0 +1,326 @@
+//! Outils de l'agent, regroupés en plugins activables.
+//!
+//! Ajouter un outil : implémenter `Tool`, puis l'inscrire dans `plugins()`.
+
+mod commands;
+mod files;
+mod memory;
+mod plan;
+mod project;
+mod web;
+
+use crate::{
+    config::Settings,
+    memory::Store,
+    planner::Plan,
+    providers::ToolSpec,
+    security::{approval::Preview, secrets::SecretStore, Risk},
+};
+use async_trait::async_trait;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use tokio_util::sync::CancellationToken;
+
+pub struct ToolCtx {
+    pub store: Arc<Store>,
+    pub secrets: Arc<dyn SecretStore>,
+    pub settings: Settings,
+    pub conversation_id: String,
+    pub workspace: Option<PathBuf>,
+    pub cancel: CancellationToken,
+    /// Sortie en direct vers l'interface.
+    pub output: Arc<dyn Fn(String) + Send + Sync>,
+    /// Adresses déjà vues : écrites par l'utilisateur ou renvoyées par une recherche.
+    pub known_urls: Arc<Mutex<HashSet<String>>>,
+}
+
+impl ToolCtx {
+    pub fn root(&self) -> Result<&Path, String> {
+        self.workspace.as_deref().ok_or_else(|| {
+            "Aucun dossier de travail. Propose `set_workspace` si l'utilisateur a donné un chemin, \
+             sinon demande-lui de choisir un dossier."
+                .to_string()
+        })
+    }
+}
+
+pub struct Assessment {
+    pub risk: Risk,
+    pub reason: String,
+    pub preview: Preview,
+    /// Clé d'une autorisation valable pour toute la tâche. `None` : confirmation à chaque fois.
+    pub grant_key: Option<String>,
+    /// Empreinte de l'état montré à l'utilisateur, revérifiée juste avant d'agir.
+    pub fingerprint: Option<String>,
+}
+
+impl Assessment {
+    pub fn safe() -> Self {
+        Self { risk: Risk::Safe, reason: String::new(), preview: Preview::None, grant_key: None, fingerprint: None }
+    }
+
+    pub fn ask(risk: Risk, reason: impl Into<String>, preview: Preview) -> Self {
+        Self { risk, reason: reason.into(), preview, grant_key: None, fingerprint: None }
+    }
+
+    pub fn grant(mut self, key: impl Into<String>) -> Self {
+        self.grant_key = Some(key.into());
+        self
+    }
+}
+
+/// Conséquence constatée par l'application. Sert au bilan affiché à côté du rapport du modèle.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Effect {
+    FileCreated { path: String },
+    FileModified { path: String, added: usize, removed: usize },
+    FileDeleted { path: String },
+    FileMoved { from: String, to: String },
+    Command { command: String, exit_code: Option<i32> },
+    HttpSent { method: String, url: String, status: u16 },
+}
+
+/// Changement d'état de la conversation demandé par un outil.
+#[derive(Debug, Clone)]
+pub enum Signal {
+    Plan(Plan),
+    Workspace(PathBuf),
+}
+
+#[derive(Default)]
+pub struct ToolOutput {
+    pub text: String,
+    /// L'outil a fonctionné mais le résultat est un échec, par exemple des tests en erreur.
+    pub failed: bool,
+    pub effects: Vec<Effect>,
+    pub signal: Option<Signal>,
+}
+
+impl ToolOutput {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self { text: text.into(), ..Default::default() }
+    }
+
+    pub fn effect(mut self, e: Effect) -> Self {
+        self.effects.push(e);
+        self
+    }
+}
+
+#[async_trait]
+pub trait Tool: Send + Sync {
+    fn spec(&self) -> ToolSpec;
+    /// Intitulé court affiché à l'utilisateur.
+    fn label(&self, input: &Value) -> String;
+    /// Évalue le risque et prépare l'aperçu, sans rien modifier.
+    async fn assess(&self, _ctx: &ToolCtx, _input: &Value) -> Result<Assessment, String> {
+        Ok(Assessment::safe())
+    }
+    async fn run(&self, ctx: &ToolCtx, input: &Value, approved: &Assessment) -> Result<ToolOutput, String>;
+}
+
+pub struct Plugin {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    /// Indispensable au fonctionnement de l'agent : ne peut pas être désactivé.
+    pub core: bool,
+    pub tools: Vec<Arc<dyn Tool>>,
+}
+
+pub fn plugins() -> Vec<Plugin> {
+    vec![
+        Plugin {
+            id: "core",
+            name: "Planification",
+            description: "Tient le plan de la tâche et le dossier de travail.",
+            core: true,
+            tools: vec![Arc::new(plan::UpdatePlan), Arc::new(plan::SetWorkspace)],
+        },
+        Plugin {
+            id: "files",
+            name: "Fichiers",
+            description: "Lit, cherche, écrit, modifie, déplace et met à la corbeille, dans le dossier de travail uniquement.",
+            core: false,
+            tools: vec![
+                Arc::new(files::ListDir),
+                Arc::new(files::ReadFile),
+                Arc::new(files::SearchFiles),
+                Arc::new(files::WriteFile),
+                Arc::new(files::EditFile),
+                Arc::new(files::MoveFile),
+                Arc::new(files::DeleteFile),
+            ],
+        },
+        Plugin {
+            id: "project",
+            name: "Projets",
+            description: "Analyse la structure d'un projet, crée un squelette et suit une liste de tâches.",
+            core: false,
+            tools: vec![Arc::new(project::AnalyzeProject), Arc::new(project::CreateProject), Arc::new(project::ProjectTasks)],
+        },
+        Plugin {
+            id: "commands",
+            name: "Commandes et diagnostics",
+            description: "Exécute des commandes PowerShell confirmées et relève les erreurs de compilation, de lint et de test.",
+            core: false,
+            tools: vec![Arc::new(commands::RunCommand), Arc::new(commands::Diagnose)],
+        },
+        Plugin {
+            id: "web",
+            name: "Web",
+            description: "Cherche sur le web et lit des pages publiques.",
+            core: false,
+            tools: vec![Arc::new(web::WebSearch), Arc::new(web::FetchUrl)],
+        },
+        Plugin {
+            id: "api",
+            name: "API externes",
+            description: "Appelle vos connecteurs et d'autres API HTTP. Les secrets restent invisibles pour le modèle.",
+            core: false,
+            tools: vec![Arc::new(web::HttpRequest)],
+        },
+        Plugin {
+            id: "memory",
+            name: "Mémoire",
+            description: "Retient des préférences et retrouve d'anciens échanges.",
+            core: false,
+            tools: vec![Arc::new(memory::Remember), Arc::new(memory::Recall), Arc::new(memory::Forget)],
+        },
+    ]
+}
+
+/// Outils actifs selon les réglages, avec l'identifiant de leur plugin.
+pub fn active(settings: &Settings) -> Vec<(&'static str, Arc<dyn Tool>)> {
+    plugins()
+        .into_iter()
+        .filter(|p| p.core || settings.plugin(p.id).enabled)
+        .filter(|p| p.id != "memory" || settings.memory_enabled)
+        .flat_map(|p| p.tools.into_iter().map(move |t| (p.id, t)))
+        .collect()
+}
+
+/// Outils d'une tâche : ceux des réglages, ou ceux de l'agent d'équipe et ses outils de collaboration.
+pub fn available(settings: &Settings, team: Option<&TeamTools>) -> Vec<(&'static str, Arc<dyn Tool>)> {
+    let Some(team) = team else { return active(settings) };
+    active(settings)
+        .into_iter()
+        // Le plan, le dossier et la mémoire d'une mission sont gérés par l'équipe.
+        .filter(|(p, t)| !matches!(*p, "core" | "memory") && team.allowed.iter().any(|a| a == t.spec().name))
+        .chain(team.tools.iter().map(|t| ("team", t.clone())))
+        .collect()
+}
+
+/// Outils d'un agent d'équipe, figés au lancement de la mission.
+pub struct TeamTools {
+    pub allowed: Vec<String>,
+    pub tools: Vec<Arc<dyn Tool>>,
+}
+
+/// Vérifie les arguments : champs requis, types et valeurs permises.
+pub fn validate(schema: &Value, input: &Value) -> Result<(), String> {
+    if let Some(raw) = input.get(crate::providers::INVALID_ARGS) {
+        let raw: String = raw.as_str().unwrap_or("").chars().take(200).collect();
+        return Err(format!("Arguments illisibles, ce n'est pas un objet JSON complet : {raw}"));
+    }
+    check("arguments", schema, input)
+}
+
+fn check(at: &str, schema: &Value, v: &Value) -> Result<(), String> {
+    let kind = schema["type"].as_str().unwrap_or("");
+    let ok = match kind {
+        "object" => v.is_object(),
+        "array" => v.is_array(),
+        "string" => v.is_string(),
+        "integer" => v.is_i64() || v.is_u64(),
+        "boolean" => v.is_boolean(),
+        _ => true,
+    };
+    if !ok {
+        return Err(format!("`{at}` doit être de type {kind}."));
+    }
+    if let Some(allowed) = schema["enum"].as_array() {
+        if !allowed.contains(v) {
+            return Err(format!("`{at}` doit valoir l'une de ces valeurs : {}", Value::Array(allowed.clone())));
+        }
+    }
+    for key in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if v.get(key).is_none_or(Value::is_null) {
+            return Err(format!("Il manque `{key}`."));
+        }
+    }
+    if let (Some(props), Some(obj)) = (schema["properties"].as_object(), v.as_object()) {
+        for (k, val) in obj.iter().filter(|(_, val)| !val.is_null()) {
+            if let Some(s) = props.get(k) {
+                check(k, s, val)?;
+            }
+        }
+    }
+    if let Some(items) = v.as_array().filter(|_| schema["items"].is_object()) {
+        for (i, item) in items.iter().enumerate() {
+            check(&format!("{at}[{i}]"), &schema["items"], item)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn s<'a>(input: &'a Value, key: &str) -> &'a str {
+    input[key].as_str().unwrap_or("")
+}
+
+pub(crate) fn short(text: &str, max: usize) -> String {
+    let line = text.lines().next().unwrap_or("");
+    if line.chars().count() > max || text.lines().count() > 1 {
+        format!("{}…", line.chars().take(max).collect::<String>())
+    } else {
+        line.to_string()
+    }
+}
+
+/// Garde le début et la fin d'un texte trop long.
+pub fn truncate_middle(text: &str, max: usize) -> String {
+    let n = text.chars().count();
+    if n <= max {
+        return text.to_string();
+    }
+    let (head, tail) = (max * 2 / 3, max / 3);
+    let start: String = text.chars().take(head).collect();
+    let end: String = text.chars().skip(n - tail).collect();
+    format!("{start}\n\n[… {} caractères omis …]\n\n{end}", n - head - tail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn noms_uniques_et_schemas_valides() {
+        let mut seen = HashSet::new();
+        for (_, t) in active(&Settings::default()) {
+            let spec = t.spec();
+            assert!(seen.insert(spec.name), "{} en double", spec.name);
+            assert_eq!(spec.schema["type"], "object", "{}", spec.name);
+        }
+        assert_eq!(seen.len(), 20);
+    }
+
+    #[test]
+    fn valide_les_arguments() {
+        let schema = json!({"type": "object", "required": ["a"], "properties": {
+            "a": {"type": "string", "enum": ["x", "y"]}, "n": {"type": "integer"},
+            "l": {"type": "array", "items": {"type": "object", "required": ["t"]}}
+        }});
+        assert!(validate(&schema, &json!({"a": "x", "n": 1, "l": [{"t": 1}]})).is_ok());
+        assert!(validate(&schema, &json!({"a": "x", "n": null})).is_ok());
+        for bad in [json!({}), json!({"a": "z"}), json!({"a": "x", "n": "1"}), json!({"a": "x", "l": [{}]}), json!({"__invalid_json": "{\"a"})] {
+            assert!(validate(&schema, &bad).is_err(), "{bad}");
+        }
+    }
+}

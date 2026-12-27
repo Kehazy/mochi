@@ -1,0 +1,34 @@
+# Sécurité et limites
+
+## Protections
+
+- **Clés API** : Gestionnaire d'identification Windows. Elles ne sont ni dans la base, ni dans le code, ni renvoyées à l'interface. Les valeurs connues et les formats courants de clés sont masqués avant envoi au modèle et écriture au journal.
+- **Fichiers** : les outils restent dans le dossier de travail, liens et jonctions compris. Suppression vers la corbeille.
+- **Confirmations** : aperçu exact avant l'action. Un fichier modifié entre l'aperçu et l'accord n'est pas écrasé.
+- **Web** : adresses locales et privées refusées, même après redirection ou résolution DNS. Une adresse qui ne vient ni de l'utilisateur ni d'une recherche demande un accord, car elle pourrait transporter des données.
+- **Connecteurs** : le secret n'est envoyé qu'à l'adresse déclarée. Changer l'adresse supprime le secret.
+- **Interface** : politique de contenu stricte, aucune image distante, aucun accès direct au système.
+
+| Risque | Exemples | Standard | Automatique |
+| --- | --- | --- | --- |
+| Sûr | lire, chercher, planifier | sans demande | sans demande |
+| Sensible | écrire, exécuter, lire une API | demande | sans demande |
+| Critique | supprimer, lire un `.env`, toucher à `.git`, POST, changer de dossier | demande | demande |
+
+« Autoriser pour la tâche » vaut pour les écritures dans le dossier, ou pour une commande identique, jusqu'à la fin de la tâche.
+
+## Équipe d'agents
+
+- Les agents passent par les mêmes contrôles que la conversation simple. « Autoriser pour la tâche » vaut pour un seul agent, jusqu'à la fin de la mission.
+- Outils, permissions et limites sont figés au lancement. Aucun outil ne permet à un agent de les modifier, et seul le Manager peut conclure une mission.
+- L'arrêt d'urgence interrompt toutes les missions et toutes les conversations, et tue les commandes en cours.
+
+## Limites à connaître
+
+- **Les commandes ne sont pas dans un bac à sable.** Elles tournent dans un groupe de processus limité (256 processus, 8 Go, durée maximale, environnement filtré) et tout est tué à l'arrêt. Mais elles gardent les droits Windows de l'utilisateur : une commande autorisée peut lire et modifier des fichiers hors du dossier de travail et accéder au réseau. Lancer les tests ou la compilation d'un projet exécute aussi le code de ce projet.
+- La liste de commandes bloquées évite des accidents. Elle ne résiste pas à une commande conçue pour la contourner : relire avant d'autoriser.
+- Un message d'un agent à un autre peut transporter une instruction piégée lue ailleurs. Les outils et confirmations de chaque agent restent la limite.
+- Les fichiers modifiés par une commande ne sont pas versionnés.
+- Une page ou un fichier peut contenir des instructions piégées. La consigne demande de les ignorer, mais la vraie protection reste la confirmation. Le mode automatique la retire.
+- Le contenu lu par l'agent est envoyé au fournisseur choisi. Avec Ollama, il reste sur la machine.
+- La base (`%LOCALAPPDATA%\app.mochi.desktop\mochi.db`) contient les conversations et le journal en clair.

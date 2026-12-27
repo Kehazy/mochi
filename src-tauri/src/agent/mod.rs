@@ -1,0 +1,419 @@
+//! Boucle de l'agent : interroge le modèle, exécute ses outils, recommence jusqu'au résultat.
+
+use crate::{
+    brain,
+    config::Settings,
+    error::{AppError, Result},
+    events::{AgentEvent, EventSink},
+    executor::{Executor, RunState},
+    memory::{now, MessageRow, RunRow, Store},
+    providers::{self, Block, ChatRequest, Completion, Delta, ProviderError, Role, StopReason, ToolSpec, Usage},
+    security::{
+        approval::Approvals,
+        secrets::{redact, SecretStore},
+    },
+    tools,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    path::PathBuf,
+    sync::{Arc, LazyLock, Mutex},
+    time::Duration,
+};
+use tokio_util::sync::CancellationToken;
+
+const MAX_ATTEMPTS: u32 = 5;
+/// Nombre d'échecs identiques avant de refuser de relancer le même appel.
+const MAX_SAME_FAILURE: u32 = 2;
+
+pub struct Agent {
+    pub(crate) exec: Executor,
+    http: reqwest::Client,
+    active: Mutex<HashMap<String, CancellationToken>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum End {
+    Completed,
+    Cancelled,
+    Limit,
+    Failed(String),
+}
+
+impl From<AppError> for End {
+    fn from(e: AppError) -> Self {
+        End::Failed(e.to_string())
+    }
+}
+
+pub(crate) fn urls_in(text: &str) -> Vec<String> {
+    static URL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r#"https?://[^\s<>"'\)\]]+"#).unwrap());
+    URL.find_iter(text)
+        .filter_map(|m| url::Url::parse(m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?'])).ok())
+        .map(Into::into)
+        .collect()
+}
+
+impl Agent {
+    pub fn new(store: Arc<Store>, secrets: Arc<dyn SecretStore>, approvals: Arc<Approvals>, sink: Arc<dyn EventSink>) -> Arc<Self> {
+        Arc::new(Self {
+            exec: Executor { store, secrets, approvals, sink },
+            http: providers::http_client(),
+            active: Mutex::default(),
+        })
+    }
+
+    pub fn is_running(&self, conversation_id: &str) -> bool {
+        self.active.lock().unwrap().contains_key(conversation_id)
+    }
+
+    /// Arrête la tâche : la requête réseau est abandonnée et les processus sont tués.
+    pub fn stop(&self, conversation_id: &str) -> bool {
+        let token = self.active.lock().unwrap().get(conversation_id).cloned();
+        token.inspect(CancellationToken::cancel).is_some()
+    }
+
+    /// Arrêt d'urgence. Renvoie le nombre de tâches arrêtées.
+    pub fn stop_all(&self) -> usize {
+        let active = self.active.lock().unwrap();
+        for token in active.values() {
+            token.cancel();
+        }
+        active.len()
+    }
+
+    /// Fournisseur configuré, pour l'agent ou pour un test de connexion.
+    pub fn provider(&self, settings: &Settings, id: &str) -> std::result::Result<Box<dyn providers::Provider>, ProviderError> {
+        let key = self.exec.secrets.get(&format!("provider:{id}")).map_err(ProviderError::NotConfigured)?;
+        providers::build(settings, id, key, self.http.clone())
+    }
+
+    /// Enregistre le message et lance la tâche en arrière-plan.
+    pub fn start(self: &Arc<Self>, conversation_id: &str, text: &str) -> Result<RunRow> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(AppError::msg("Le message est vide."));
+        }
+        let store = self.exec.store.clone();
+        let settings = store.settings()?;
+        // Échoue tout de suite, avec un message clair, si rien n'est configuré.
+        self.provider(&settings, &settings.provider).map_err(|e| AppError::msg(e.to_string()))?;
+        if settings.model().is_empty() {
+            return Err(AppError::msg("Aucun modèle choisi. Sélectionnez-en un dans Paramètres > Modèles IA."));
+        }
+        let conv = store.conversation(conversation_id)?;
+        let cancel = CancellationToken::new();
+        {
+            let mut active = self.active.lock().unwrap();
+            if active.contains_key(conversation_id) {
+                return Err(AppError::msg("Une tâche est déjà en cours dans cette conversation."));
+            }
+            active.insert(conversation_id.into(), cancel.clone());
+        }
+        let prepared = (|| -> Result<(RunRow, MessageRow, RunState)> {
+            let history = store.messages(conversation_id)?;
+            let run = store.start_run(conversation_id)?;
+            if history.is_empty() {
+                store.rename_conversation(conversation_id, &tools::short(text, 60))?;
+            }
+            // Un dossier supprimé depuis n'est plus utilisable.
+            let workspace = conv.workspace.clone().filter(|w| PathBuf::from(w).is_dir());
+            let mut blocks = vec![Block::Text { text: text.into() }];
+            if let Some(c) = brain::context(&store, &settings, workspace.as_deref(), &history)? {
+                blocks.insert(0, Block::Context { text: c });
+            }
+            let known: HashSet<String> = history
+                .iter()
+                .filter(|m| m.role == Role::User)
+                .flat_map(|m| m.blocks.iter())
+                .filter_map(|b| if let Block::Text { text } = b { Some(urls_in(text)) } else { None })
+                .flatten()
+                .chain(urls_in(text))
+                .collect();
+            let plan = conv.plan.filter(|p| !p.open_steps().is_empty());
+            if plan.is_none() {
+                store.set_plan(conversation_id, None)?;
+            }
+            let message = store.add_message(conversation_id, &run.id, Role::User, blocks)?;
+            let state = RunState {
+                conversation_id: conversation_id.into(),
+                run_id: run.id.clone(),
+                cancel,
+                workspace: Mutex::new(workspace.map(PathBuf::from)),
+                plan: Mutex::new(plan),
+                grants: Mutex::default(),
+                known_urls: Arc::new(Mutex::new(known)),
+                system: brain::SYSTEM_PROMPT.into(),
+                team: None,
+            };
+            Ok((run, message, state))
+        })();
+        let (run, message, state) = match prepared {
+            Ok(p) => p,
+            Err(e) => {
+                self.active.lock().unwrap().remove(conversation_id);
+                return Err(e);
+            }
+        };
+        self.exec.emit(conversation_id, AgentEvent::RunStarted { run: run.clone() });
+        self.exec.emit(conversation_id, AgentEvent::Message { message });
+
+        let (agent, mut row) = (self.clone(), run.clone());
+        tokio::spawn(async move {
+            let conv = state.conversation_id.clone();
+            let (a, mut r) = (agent.clone(), row.clone());
+            // Tâche séparée : une panique est signalée au lieu de bloquer la conversation.
+            let joined = tokio::spawn(async move {
+                let end = a.drive(&state, &settings, &mut r.usage).await;
+                (end, r.usage)
+            })
+            .await;
+            let end = match joined {
+                Ok((end, usage)) => {
+                    row.usage = usage;
+                    end
+                }
+                Err(_) => End::Failed("Erreur interne inattendue. Rien d'autre ne sera exécuté.".into()),
+            };
+            (row.status, row.error) = match end {
+                End::Completed => ("completed".into(), None),
+                End::Cancelled => ("cancelled".into(), None),
+                End::Limit => ("limit".into(), Some(format!("Limite de {} étapes atteinte.", agent.max_steps()))),
+                End::Failed(e) => ("failed".into(), Some(e)),
+            };
+            row.finished_at = Some(now());
+            if let Err(e) = agent.exec.store.finish_run(&row) {
+                agent.exec.emit(&conv, AgentEvent::Notice { text: format!("Fin de tâche non enregistrée. {e}") });
+            }
+            agent.active.lock().unwrap().remove(&conv);
+            agent.exec.emit(&conv, AgentEvent::RunFinished { run: row });
+        });
+        Ok(run)
+    }
+
+    fn max_steps(&self) -> u32 {
+        self.exec.store.settings().unwrap_or_default().max_steps
+    }
+
+    pub(crate) fn save(&self, run: &RunState, role: Role, blocks: Vec<Block>) -> Result<()> {
+        let message = self.exec.store.add_message(&run.conversation_id, &run.run_id, role, blocks)?;
+        self.exec.emit(&run.conversation_id, AgentEvent::Message { message });
+        Ok(())
+    }
+
+    pub(crate) async fn drive(&self, run: &RunState, settings: &Settings, usage: &mut Usage) -> End {
+        match self.steps(run, settings, usage).await {
+            Ok(end) | Err(end) => end,
+        }
+    }
+
+    async fn steps(&self, run: &RunState, settings: &Settings, usage: &mut Usage) -> std::result::Result<End, End> {
+        let specs: Vec<ToolSpec> = run.tools(settings).iter().map(|(_, t)| t.spec()).collect();
+        let secrets = self.exec.known_secrets(settings);
+        let mut failures: HashMap<String, u32> = HashMap::new();
+        let (mut used_tools, mut nudged, mut truncated) = (false, false, 0);
+
+        let hooks = run.team.as_ref().map(|t| t.hooks.clone());
+        for _ in 0..settings.max_steps {
+            if let Some(h) = &hooks {
+                if h.finished() {
+                    return Ok(End::Completed);
+                }
+                if let Some(text) = h.incoming() {
+                    self.save(run, Role::User, vec![Block::Context { text }])?;
+                }
+            }
+            let done = self.ask(run, settings, &specs).await?;
+            usage.input_tokens += done.usage.input_tokens;
+            usage.output_tokens += done.usage.output_tokens;
+            if let Some(h) = &hooks {
+                h.spend(done.usage).map_err(End::Failed)?;
+            }
+
+            let calls: Vec<(String, String, serde_json::Value)> = done
+                .blocks
+                .iter()
+                .filter_map(|b| match b {
+                    Block::ToolUse { id, name, input } => Some((id.clone(), name.clone(), input.clone())),
+                    _ => None,
+                })
+                .collect();
+            let text = done
+                .blocks
+                .iter()
+                .filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None })
+                .collect::<String>();
+            // Un agent d'équipe peut finir son tour sans rien ajouter après un appel d'outil.
+            let silent_ok = run.team.is_some() && used_tools;
+            if calls.is_empty() && text.trim().is_empty() && !silent_ok && !matches!(done.stop, StopReason::Refusal(_) | StopReason::MaxTokens) {
+                return Err(End::Failed("Le modèle a renvoyé une réponse vide. Réessayez ou changez de modèle.".into()));
+            }
+            // Une réponse refusée peut contenir des appels incomplets : elle n'est ni gardée ni exécutée.
+            if let StopReason::Refusal(why) = &done.stop {
+                let why = if why.is_empty() { String::new() } else { format!(" Motif : {why}") };
+                return Err(End::Failed(format!("Le modèle a refusé de poursuivre cette demande.{why}")));
+            }
+            if !done.blocks.is_empty() {
+                self.save(run, Role::Assistant, done.blocks)?;
+            }
+
+            if !calls.is_empty() {
+                used_tools = true;
+                let mut results = vec![];
+                for (id, name, input) in &calls {
+                    let key = format!("{name}:{input}");
+                    let refuse = |content: &str| Block::ToolResult {
+                        tool_use_id: id.clone(),
+                        name: name.clone(),
+                        content: content.into(),
+                        is_error: true,
+                    };
+                    let result = if run.cancel.is_cancelled() {
+                        refuse("Action non exécutée : l'utilisateur a arrêté la tâche.")
+                    } else if done.stop == StopReason::MaxTokens {
+                        refuse("Action non exécutée : la réponse a été coupée avant la fin. Recommence en plusieurs appels plus courts.")
+                    } else if failures.get(&key).is_some_and(|n| *n >= MAX_SAME_FAILURE) {
+                        refuse("Action non exécutée : ce même appel a déjà échoué plusieurs fois. Change d'approche ou explique le blocage.")
+                    } else {
+                        self.exec.execute(run, settings, id, name, input).await
+                    };
+                    match &result {
+                        Block::ToolResult { is_error: true, .. } => *failures.entry(key).or_default() += 1,
+                        // Une action réussie a pu lever la cause des échecs précédents (tests relancés après correction).
+                        _ if !matches!(name.as_str(), "update_plan" | "read_file" | "list_dir" | "search_files") => failures.clear(),
+                        _ => {}
+                    }
+                    results.push(result);
+                }
+                self.save(run, Role::User, results)?;
+                if run.cancel.is_cancelled() {
+                    return Err(End::Cancelled);
+                }
+                continue;
+            }
+
+            if done.stop == StopReason::MaxTokens {
+                truncated += 1;
+                if truncated > 3 {
+                    return Err(End::Failed("La réponse du modèle a été coupée plusieurs fois de suite.".into()));
+                }
+                let text = "[Message de l'application] Ta réponse a été coupée. Reprends exactement où tu t'es arrêté.";
+                self.save(run, Role::User, vec![Block::Context { text: text.into() }])?;
+                continue;
+            }
+
+            let open: Vec<String> = {
+                let plan = run.plan.lock().unwrap();
+                plan.as_ref().map(|p| p.open_steps().iter().map(|s| s.to_string()).collect()).unwrap_or_default()
+            };
+            // Un plan laissé ouvert signifie souvent un arrêt trop tôt. Pas de relance si l'agent pose une question.
+            if used_tools && !nudged && !open.is_empty() && !redact(&text, &secrets).trim_end().ends_with('?') {
+                nudged = true;
+                let text = format!(
+                    "[Message de l'application] Le plan contient encore des étapes ouvertes : {}. Poursuis-les si elles restent à faire. \
+                     Sinon, mets le plan à jour avec leur état réel, puis conclus en une phrase.",
+                    open.join(" ; ")
+                );
+                self.save(run, Role::User, vec![Block::Context { text }])?;
+                continue;
+            }
+            return Ok(End::Completed);
+        }
+        Ok(End::Limit)
+    }
+
+    /// Une réponse du modèle, avec compactage et reprises si nécessaire.
+    async fn ask(&self, run: &RunState, settings: &Settings, specs: &[ToolSpec]) -> std::result::Result<Completion, End> {
+        let conv = run.conversation_id.as_str();
+        let store = &self.exec.store;
+        let provider = self.provider(settings, &settings.provider).map_err(|e| End::Failed(e.to_string()))?;
+        let rows = store.messages(conv)?;
+        let mut marks = store.conversation(conv)?.compaction;
+        // Réserve de quoi répondre en plus de la consigne et des outils.
+        let reserve = brain::overhead(&run.system, specs) + settings.context_budget() / 8;
+        let budget = settings.context_budget().saturating_sub(reserve).max(2_000);
+        if let Some(c) = brain::compact(&rows, marks, budget, false) {
+            marks = c;
+            store.set_compaction(conv, c)?;
+            self.exec.emit(conv, AgentEvent::Notice { text: "Conversation longue : les anciens résultats ont été allégés.".into() });
+        }
+
+        let (mut attempt, mut stripped, mut forced) = (0, false, false);
+        loop {
+            self.exec.emit(conv, AgentEvent::Phase { phase: "thinking", detail: String::new() });
+            let req = ChatRequest {
+                model: settings.model(),
+                system: run.system.clone(),
+                messages: brain::prepare(&rows, marks),
+                tools: specs.to_vec(),
+                effort: (settings.effort != "auto").then(|| settings.effort.clone()),
+                num_ctx: settings.ollama_num_ctx,
+            };
+            let mut writing = false;
+            let mut on_delta = |d: Delta| match d {
+                Delta::Text(text) => {
+                    if !writing {
+                        writing = true;
+                        self.exec.emit(conv, AgentEvent::Phase { phase: "writing", detail: String::new() });
+                    }
+                    self.exec.emit(conv, AgentEvent::TextDelta { text });
+                }
+                Delta::Thinking(text) => self.exec.emit(conv, AgentEvent::ThinkingDelta { text }),
+                Delta::Tool(name) => self.exec.emit(conv, AgentEvent::Phase { phase: "tool", detail: format!("Prépare {name}") }),
+            };
+            let result = tokio::select! {
+                biased;
+                _ = run.cancel.cancelled() => return Err(End::Cancelled),
+                r = provider.stream(&req, &mut on_delta) => r,
+            };
+            let error = match result {
+                Ok(c) => return Ok(c),
+                Err(e) => e,
+            };
+            self.exec.emit(conv, AgentEvent::StreamReset);
+            let last = rows.last().map_or(0, |r| r.seq);
+            match &error {
+                ProviderError::StaleReasoning(_) if !stripped => {
+                    stripped = true;
+                    marks.strip_upto = last + 1;
+                    store.set_compaction(conv, marks)?;
+                    continue;
+                }
+                ProviderError::ContextTooLong(_) if !forced => {
+                    forced = true;
+                    if let Some(c) = brain::compact(&rows, marks, budget, true) {
+                        marks = c;
+                        store.set_compaction(conv, c)?;
+                        continue;
+                    }
+                }
+                e if e.is_transient() && attempt + 1 < MAX_ATTEMPTS => {
+                    attempt += 1;
+                    let wait = match e {
+                        ProviderError::RateLimited { retry_after: Some(d), .. } => (*d).min(Duration::from_secs(90)),
+                        _ => Duration::from_secs(1 << attempt),
+                    };
+                    let text = format!("{e} Nouvel essai dans {} s ({attempt}/{}).", wait.as_secs(), MAX_ATTEMPTS - 1);
+                    self.exec.emit(conv, AgentEvent::Notice { text });
+                    tokio::select! {
+                        _ = run.cancel.cancelled() => return Err(End::Cancelled),
+                        _ = tokio::time::sleep(wait) => {}
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            return Err(End::Failed(redact(&error.to_string(), &self.exec.known_secrets(settings))));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trouve_les_adresses() {
+        assert_eq!(urls_in("voir https://a.fr/x?y=1, puis (http://b.fr)."), ["https://a.fr/x?y=1", "http://b.fr/"]);
+    }
+}

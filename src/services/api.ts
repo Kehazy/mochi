@@ -1,0 +1,55 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type {
+  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, Memory, Mission, MissionView, Profile, Run,
+  Settings, Task, TeamLimits, TeamMemory, TeamOverview,
+} from "./types";
+
+export const api = {
+  bootstrap: () => invoke<Bootstrap>("bootstrap"),
+  saveSettings: (settings: Settings) => invoke<Bootstrap>("save_settings", { settings }),
+  setSecret: (name: string, value: string) => invoke<Bootstrap>("set_secret", { name, value }),
+  listModels: (provider: string) => invoke<{ id: string; name: string }[]>("list_models", { provider }),
+
+  conversations: (query: string) => invoke<Conversation[]>("list_conversations", { query }),
+  open: (id: string) => invoke<Detail>("open_conversation", { id }),
+  create: (workspace: string | null) => invoke<Conversation>("create_conversation", { workspace }),
+  rename: (id: string, title: string) => invoke<void>("rename_conversation", { id, title }),
+  remove: (id: string) => invoke<void>("delete_conversation", { id }),
+  pickFolder: () => invoke<string | null>("pick_folder"),
+  setWorkspace: (id: string, path: string | null) => invoke<string | null>("set_workspace", { id, path }),
+
+  send: (id: string, text: string) => invoke<Run>("send_message", { id, text }),
+  stop: (id: string) => invoke<boolean>("stop_run", { id }),
+  resolve: (id: string, decision: Decision) => invoke<boolean>("resolve_approval", { id, decision }),
+
+  memories: (query: string) => invoke<Memory[]>("list_memories", { query }),
+  addMemory: (kind: string, content: string) => invoke<Memory>("add_memory", { kind, content }),
+  updateMemory: (id: string, content: string) => invoke<void>("update_memory", { id, content }),
+  deleteMemory: (id: string) => invoke<boolean>("delete_memory", { id }),
+
+  team: () => invoke<TeamOverview>("team_overview"),
+  saveAgent: (profile: Profile) => invoke<Profile>("save_agent", { profile }),
+  duplicateAgent: (id: string) => invoke<Profile>("duplicate_agent", { id }),
+  deleteAgent: (id: string) => invoke<void>("delete_agent", { id }),
+  agentHistory: (id: string | null) => invoke<{ memories: TeamMemory[]; tasks: Task[] }>("agent_history", { id }),
+  addTeamMemory: (agentId: string | null, content: string) => invoke<TeamMemory>("add_team_memory", { agentId, content }),
+  deleteTeamMemory: (id: string) => invoke<void>("delete_team_memory", { id }),
+  mission: (id: string) => invoke<MissionView>("open_mission", { id }),
+  startMission: (objective: string, workspace: string | null, limits: TeamLimits) =>
+    invoke<Mission>("start_mission", { objective, workspace, limits }),
+  stopMission: (id: string) => invoke<boolean>("stop_mission", { id }),
+  stopEverything: () => invoke<number>("stop_everything"),
+  deleteMission: (id: string) => invoke<void>("delete_mission", { id }),
+  say: (missionId: string, agentId: string, text: string) => invoke<void>("say_to_agent", { missionId, agentId, text }),
+  artifact: (missionId: string, name: string, version: number | null) =>
+    invoke<ArtifactInfo & { content: string }>("read_artifact", { missionId, name, version }),
+  fileVersion: (missionId: string, path: string, version: number) =>
+    invoke<string | null>("read_file_version", { missionId, path, version }),
+  restoreFile: (missionId: string, path: string, version: number) =>
+    invoke<FileVersion>("restore_file_version", { missionId, path, version }),
+
+  actions: () => invoke<Action[]>("list_actions"),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
+  onEvent: (handler: (e: Envelope) => void) => listen<Envelope>("agent", (e) => handler(e.payload)),
+};

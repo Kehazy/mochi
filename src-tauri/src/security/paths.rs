@@ -1,0 +1,186 @@
+//! Confinement des outils de fichiers au dossier de travail.
+
+use std::path::{Component, Path, PathBuf};
+
+/// Résout `raw` dans `root` et garantit que le résultat y reste, liens symboliques compris.
+pub fn resolve(root: &Path, raw: &str) -> Result<PathBuf, String> {
+    let raw = raw.trim();
+    let outside = || format!("« {raw} » est en dehors du dossier de travail. Accès refusé.");
+    let given = Path::new(if raw.is_empty() { "." } else { raw });
+
+    // Contrôle purement textuel d'abord : toucher un chemin réseau (\\serveur\...) suffirait
+    // à lui envoyer les identifiants Windows.
+    let relative = if given.is_absolute() || given.has_root() || matches!(given.components().next(), Some(Component::Prefix(_))) {
+        strip_prefix_ci(given, root).ok_or_else(outside)?
+    } else {
+        given.to_path_buf()
+    };
+    let mut target = root.to_path_buf();
+    for c in relative.components() {
+        match c {
+            Component::CurDir => {}
+            Component::Normal(name) => {
+                let name = name.to_string_lossy();
+                if !valid_name(&name) {
+                    return Err(format!("Nom de fichier non autorisé : « {name} »."));
+                }
+                target.push(&*name);
+            }
+            Component::ParentDir => {
+                if target == root || !target.pop() {
+                    return Err(outside());
+                }
+            }
+            _ => return Err(outside()),
+        }
+    }
+
+    // Puis contrôle réel : l'ancêtre existant le plus proche ne doit pas sortir par un lien.
+    let real_root = dunce::canonicalize(root).map_err(|e| format!("Dossier de travail inaccessible : {e}"))?;
+    let mut existing = target.as_path();
+    let mut rest = vec![];
+    while std::fs::symlink_metadata(existing).is_err() {
+        rest.push(existing.file_name().ok_or_else(outside)?.to_os_string());
+        existing = existing.parent().ok_or_else(outside)?;
+    }
+    let mut real = dunce::canonicalize(existing).map_err(|e| format!("Chemin inaccessible : {e}"))?;
+    if !real.starts_with(&real_root) {
+        return Err(outside());
+    }
+    real.extend(rest.into_iter().rev());
+    Ok(real)
+}
+
+fn strip_prefix_ci(path: &Path, root: &Path) -> Option<PathBuf> {
+    let mut parts = path.components();
+    for r in root.components() {
+        let p = parts.next()?;
+        if !p.as_os_str().eq_ignore_ascii_case(r.as_os_str()) {
+            return None;
+        }
+    }
+    Some(parts.as_path().to_path_buf())
+}
+
+/// Refuse les flux NTFS (`fichier:flux`), les périphériques (`CON`, `NUL`) et les noms que Windows réécrit.
+fn valid_name(name: &str) -> bool {
+    if name.contains([':', '<', '>', '"', '|', '?', '*', '\0']) || name.ends_with(['.', ' ']) {
+        return false;
+    }
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
+    !device
+}
+
+/// Chemin affiché et enregistré : relatif au dossier de travail, avec des `/`.
+pub fn display(root: &Path, path: &Path) -> String {
+    let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let rel = path.strip_prefix(&root).unwrap_or(path).to_string_lossy().replace('\\', "/");
+    if rel.is_empty() { ".".into() } else { rel }
+}
+
+/// Fichiers susceptibles de contenir des secrets.
+pub fn is_secret_file(path: &Path) -> bool {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = name.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    let template = name.ends_with(".example") || name.ends_with(".sample") || name.ends_with(".template");
+    let in_secret_dir = path
+        .components()
+        .any(|c| matches!(c.as_os_str().to_string_lossy().to_lowercase().as_str(), ".ssh" | ".aws" | ".gnupg" | ".azure"));
+    in_secret_dir
+        || (!template && (name == ".env" || name.starts_with(".env.")))
+        || matches!(ext, "pem" | "key" | "pfx" | "p12" | "kdbx" | "ppk" | "keystore" | "jks")
+        || name.starts_with("id_rsa")
+        || name.starts_with("id_ed25519")
+        || matches!(name.as_str(), ".npmrc" | ".netrc" | "_netrc" | ".pypirc" | ".git-credentials" | "credentials" | "credentials.json" | "secrets.json")
+}
+
+/// Le dossier `.git` peut contenir des scripts exécutés automatiquement.
+pub fn is_git_internal(root: &Path, path: &Path) -> bool {
+    display(root, path).split('/').any(|c| c.eq_ignore_ascii_case(".git"))
+}
+
+/// Vérifie qu'un dossier peut servir de dossier de travail.
+pub fn check_workspace(raw: &str) -> Result<PathBuf, String> {
+    let raw = raw.trim().trim_matches('"');
+    if raw.starts_with("\\\\") || raw.starts_with("//") {
+        return Err("Les dossiers réseau ne sont pas pris en charge.".into());
+    }
+    let path = Path::new(raw);
+    if !path.is_absolute() {
+        return Err("Donnez le chemin complet du dossier.".into());
+    }
+    let real = dunce::canonicalize(path).map_err(|_| format!("Dossier introuvable : {raw}"))?;
+    if !real.is_dir() {
+        return Err(format!("Ce n'est pas un dossier : {raw}"));
+    }
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let protected = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
+        .iter()
+        .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
+        .any(|p| strip_prefix_ci(&real, &p).is_some());
+    if real.parent().is_none() || protected || home.is_some_and(|h| h == real) {
+        return Err("Ce dossier est trop large ou réservé au système. Choisissez un dossier de projet.".into());
+    }
+    Ok(real)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp() -> PathBuf {
+        let p = std::env::temp_dir().join(format!("mochi-paths-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(p.join("src")).unwrap();
+        std::fs::write(p.join("src/a.txt"), "a").unwrap();
+        dunce::canonicalize(p).unwrap()
+    }
+
+    #[test]
+    fn reste_dans_le_dossier() {
+        let root = temp();
+        assert!(resolve(&root, "src/a.txt").is_ok());
+        assert!(resolve(&root, "nouveau/dossier/b.txt").is_ok());
+        assert!(resolve(&root, "src/../src/a.txt").is_ok());
+        assert!(resolve(&root, &root.join("src/a.txt").to_string_lossy()).is_ok());
+        for bad in ["..", "../x", "src/../../x", "C:\\Windows\\win.ini", "\\\\serveur\\partage\\x", "/etc/passwd", "C:x", "a.txt:flux", "NUL", "con.txt", "x. "] {
+            // `resolve` retire les espaces autour du chemin : « x. » finit par un point.
+            assert!(resolve(&root, bad).is_err(), "{bad} aurait dû être refusé");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn refuse_une_jonction_sortante() {
+        let (root, other) = (temp(), temp());
+        let link = root.join("lien");
+        // Une jonction ne demande pas de droits administrateur, contrairement à un lien symbolique.
+        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&other).output().unwrap();
+        assert!(ok.status.success());
+        assert!(resolve(&root, "lien/src/a.txt").is_err());
+        assert!(resolve(&root, "lien/nouveau.txt").is_err());
+        std::fs::remove_dir(&link).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(other).unwrap();
+    }
+
+    #[test]
+    fn repere_les_secrets() {
+        for s in [".env", ".env.local", "a/id_rsa", "cert.pem", ".ssh/config"] {
+            assert!(is_secret_file(Path::new(s)), "{s}");
+        }
+        for s in [".env.example", "main.rs", "keyboard.ts"] {
+            assert!(!is_secret_file(Path::new(s)), "{s}");
+        }
+    }
+
+    #[test]
+    fn dossier_de_travail_raisonnable() {
+        assert!(check_workspace("C:\\").is_err());
+        assert!(check_workspace("C:\\Windows\\System32").is_err());
+        assert!(check_workspace("relatif").is_err());
+        assert!(check_workspace("\\\\serveur\\partage").is_err());
+    }
+}
