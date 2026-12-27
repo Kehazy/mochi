@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Kehazy/mochi/releases/latest"><img src="https://img.shields.io/github/v/release/Kehazy/mochi?label=version&color=f4b0b2&labelColor=19171a" alt="Dernière version"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-8fc7e8?labelColor=19171a" alt="Windows 10 et 11">
+  <img src="https://img.shields.io/badge/Windows-11%20x64-8fc7e8?labelColor=19171a" alt="Windows 11 x64">
   <img src="https://img.shields.io/badge/moteur-Rust-f39a84?labelColor=19171a" alt="Moteur en Rust">
   <img src="https://img.shields.io/badge/interface-Tauri%202%20%2B%20React-a9d18e?labelColor=19171a" alt="Interface Tauri 2 et React">
 </p>
