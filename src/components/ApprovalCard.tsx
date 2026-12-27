@@ -5,6 +5,7 @@ import { useApp } from "../hooks/useApp";
 import type { Approval, Decision } from "../services/types";
 import { PreviewView } from "./Preview";
 import { Button, Input } from "./ui";
+import { tr } from "../services/i18n";
 
 export function ApprovalCard({ approval, from }: { approval: Approval; from?: React.ReactNode }) {
   const decide = useApp((s) => s.decide);
@@ -19,7 +20,7 @@ export function ApprovalCard({ approval, from }: { approval: Approval; from?: Re
   return (
     <motion.section
       role="alertdialog"
-      aria-label={`Confirmation : ${approval.label}`}
+      aria-label={tr(`Confirmation : ${approval.label}`, `Confirmation: ${approval.label}`)}
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 8 }}
@@ -31,7 +32,7 @@ export function ApprovalCard({ approval, from }: { approval: Approval; from?: Re
         <Icon size={20} className={`mt-0.5 shrink-0 ${critical ? "text-danger" : "text-warn"}`} />
         <div className="min-w-0 flex-1">
           <h2 className="selectable break-words font-semibold">{approval.label}</h2>
-          <p className="text-[13px] text-muted">{approval.reason || "Confirmation demandée par vos réglages."}</p>
+          <p className="text-[13px] text-muted">{approval.reason || tr("Confirmation demandée par vos réglages.", "Confirmation required by your settings.")}</p>
         </div>
       </div>
       <div className="mt-3">
@@ -47,20 +48,20 @@ export function ApprovalCard({ approval, from }: { approval: Approval; from?: Re
         <Input
           value={feedback}
           onChange={(e) => setFeedback(e.target.value)}
-          placeholder="Refuser en expliquant pourquoi…"
-          aria-label="Commentaire de refus"
+          placeholder={tr("Refuser en expliquant pourquoi…", "Refuse and explain why…")}
+          aria-label={tr("Commentaire de refus", "Reason for refusing")}
           className="min-w-48 flex-1"
         />
         <Button tone="danger" disabled={sent} onClick={() => answer({ decision: "deny", feedback })}>
-          Refuser
+          {tr("Refuser", "Refuse")}
         </Button>
         {approval.grantable && (
-          <Button disabled={sent} title="Vaut pour les actions semblables, jusqu'à la fin de cette tâche" onClick={() => answer({ decision: "allow_for_task" })}>
-            Autoriser pour la tâche
+          <Button disabled={sent} title={tr("Vaut pour les actions semblables, jusqu'à la fin de cette tâche", "Applies to similar actions, until the end of this task")} onClick={() => answer({ decision: "allow_for_task" })}>
+            {tr("Autoriser pour la tâche", "Allow for this task")}
           </Button>
         )}
         <Button tone="primary" disabled={sent} onClick={() => answer({ decision: "allow" })}>
-          Autoriser
+          {tr("Autoriser", "Allow")}
         </Button>
       </form>
     </motion.section>

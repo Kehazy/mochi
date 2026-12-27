@@ -5,6 +5,7 @@ import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { useApp } from "../hooks/useApp";
 import { api } from "../services/api";
+import { tr } from "../services/i18n";
 
 function CodeBlock({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLPreElement>(null);
@@ -22,7 +23,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       <button
         type="button"
         onClick={() => copy().catch(useApp.getState().fail)}
-        aria-label="Copier le code"
+        aria-label={tr("Copier le code", "Copy code")}
         className="absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-line bg-raised text-muted opacity-0 transition hover:text-ink focus-visible:opacity-100 group-hover/code:opacity-100"
       >
         {copied ? <Check size={15} /> : <Copy size={15} />}

@@ -12,7 +12,7 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
     for m in &req.messages {
         for b in &m.blocks {
             if let Block::ToolResult { content, name, is_error, .. } = b {
-                let content = if *is_error { format!("ERREUR : {content}") } else { content.clone() };
+                let content = if *is_error { trf!("ERREUR : {content}", "ERROR: {content}") } else { content.clone() };
                 messages.push(json!({"role": "tool", "tool_name": name, "content": content}));
             }
         }
@@ -47,7 +47,7 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
 
 fn unreachable(e: reqwest::Error) -> ProviderError {
     if e.is_connect() {
-        ProviderError::NotConfigured("Ollama ne répond pas. Vérifiez qu'il est installé et démarré.".into())
+        ProviderError::NotConfigured(tr!("Ollama ne répond pas. Vérifiez qu'il est installé et démarré.", "Ollama is not responding. Check that it is installed and running.").into())
     } else {
         network(e)
     }
@@ -65,7 +65,7 @@ impl Provider for Ollama {
                 return Ok(false);
             }
             let v: Value =
-                serde_json::from_str(line).map_err(|_| ProviderError::Stream("ligne illisible".into()))?;
+                serde_json::from_str(line).map_err(|_| ProviderError::Stream(tr!("ligne illisible", "unreadable line").into()))?;
             if let Some(e) = v["error"].as_str() {
                 return Err(ProviderError::Api { status: 400, message: e.into() });
             }
@@ -97,7 +97,7 @@ impl Provider for Ollama {
             Ok(false)
         })
         .await?;
-        let reason = done.ok_or_else(|| ProviderError::Stream("le flux s'est arrêté avant la fin".into()))?;
+        let reason = done.ok_or_else(|| ProviderError::Stream(tr!("le flux s'est arrêté avant la fin", "the stream stopped before the end").into()))?;
         let stop = match reason.as_str() {
             "length" => StopReason::MaxTokens,
             _ if !calls.is_empty() => StopReason::ToolUse,

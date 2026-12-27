@@ -1,0 +1,91 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="MOCHI: a team of AI agents that works on your PC, with your approval." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Kehazy/mochi/releases/latest"><img src="https://img.shields.io/github/v/release/Kehazy/mochi?label=version&color=f4b0b2&labelColor=19171a" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-11%20x64-8fc7e8?labelColor=19171a" alt="Windows 11 x64">
+  <img src="https://img.shields.io/badge/engine-Rust-f39a84?labelColor=19171a" alt="Rust engine">
+  <img src="https://img.shields.io/badge/interface-Tauri%202%20%2B%20React-a9d18e?labelColor=19171a" alt="Tauri 2 and React interface">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Kehazy/mochi/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="#getting-started">Getting started</a>
+  &nbsp;·&nbsp; <a href="docs/ARCHITECTURE.md">Architecture (French)</a>
+  &nbsp;·&nbsp; <a href="docs/SECURITE.md">Security (French)</a>
+</p>
+
+<p align="center"><a href="README.md">Français</a> &nbsp;·&nbsp; <b>English</b></p>
+
+MOCHI is an autonomous AI agent for Windows. It plans, acts with real tools (files, commands, web), corrects its mistakes and reports back. For bigger jobs, it hands the mission to a team of agents that talk to each other directly.
+
+![The Team page and its seven agents](docs/images/team.en.png)
+
+## The team
+
+| | Agent | Role |
+| :-: | --- | --- |
+| <img src="docs/images/agents/crown.svg" width="56" alt=""> | **Manager** | Puts the team together, distributes the work and concludes the mission |
+| <img src="docs/images/agents/glasses.svg" width="56" alt=""> | **Research** | Information research and analysis |
+| <img src="docs/images/agents/headset.svg" width="56" alt=""> | **Developer** | Software development |
+| <img src="docs/images/agents/beret.svg" width="56" alt=""> | **Designer** | Interfaces and user experience |
+| <img src="docs/images/agents/magnifier.svg" width="56" alt=""> | **Tester** | Testing and bug detection |
+| <img src="docs/images/agents/tie.svg" width="56" alt=""> | **Analyst** | Result analysis and improvements |
+| <img src="docs/images/agents/shield.svg" width="56" alt=""> | **Security** | Security risk review |
+
+You can also create your own agents. Each one can have its own provider, model, tools and permissions. Agents work at the same time when their tasks are independent, and you can follow their messages, dependencies, shared files and token usage.
+
+## You stay in control
+
+![MOCHI asks for approval before running a command](docs/images/approval.en.png)
+
+- **Approval before acting.** By default, MOCHI asks before any sensitive action and shows the exact details: diff, command or request.
+- **Immediate stop.** The red button stops the task and kills its processes.
+- **Protected keys.** They are stored in Windows Credential Manager, never in the code or the database.
+- **Everything is logged.** The action log keeps track of what was done.
+
+> [!IMPORTANT]
+> Commands you allow keep your Windows permissions: they do not run in a sandbox. They can read and modify files outside the working folder and access the network. Read them before accepting. What an agent reads is sent to the provider you chose; with Ollama, it stays on your machine.
+
+<sub>Screenshots taken during the application's automated test, with AI responses prepared in advance.</sub>
+
+## Install
+
+Download `MOCHI_0.2.0_x64-setup.exe` from the [Releases](https://github.com/Kehazy/mochi/releases/latest) page, then run it. It installs for the current user, without administrator rights.
+
+> [!NOTE]
+> The installer is not signed: Windows SmartScreen may show a warning.
+
+## Getting started
+
+1. In **Settings > AI models**, choose a provider, paste its key, test the connection and choose a model.
+2. Choose a working folder below the input box.
+3. Describe the result you want. Type `/` for shortcuts.
+
+For a team mission, open **Team** and choose a shared folder. **Limits** caps the tokens, the duration and the number of simultaneous agents: a mission uses noticeably more than a conversation, because each agent sends its own history.
+
+**Languages:** English and French. MOCHI follows the Windows language; you can change it in **Settings > General**.
+
+**Providers:** Anthropic, OpenAI, xAI, OpenRouter, and Ollama locally, without a key, with a model that supports tools.
+
+## Development
+
+Requirements: Rust, Node.js 22 or later, Visual Studio Build Tools (C++).
+
+```
+npm install
+npm run tauri dev
+```
+
+Checks:
+
+```
+cd src-tauri && cargo test       # engine, protocols, tools
+cargo test -- --ignored          # real web access
+npm test                         # interface state
+```
+
+End-to-end tests are described in the [French README](README.md#développer). Build the installer with `npm run release`.
+
+The code comments and the documents in `docs/` are in French.

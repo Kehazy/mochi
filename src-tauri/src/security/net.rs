@@ -41,12 +41,12 @@ pub fn is_public(ip: IpAddr) -> bool {
 
 /// Contrôle l'URL elle-même. Les noms de domaine sont contrôlés à la résolution.
 pub fn check_public_url(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw.trim()).map_err(|_| format!("URL invalide : {raw}"))?;
+    let url = Url::parse(raw.trim()).map_err(|_| trf!("URL invalide : {raw}", "Invalid URL: {raw}"))?;
     if !matches!(url.scheme(), "http" | "https") {
-        return Err("Seules les adresses http et https sont acceptées.".into());
+        return Err(tr!("Seules les adresses http et https sont acceptées.", "Only http and https addresses are accepted.").into());
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err("Les identifiants dans l'URL ne sont pas acceptés.".into());
+        return Err(tr!("Les identifiants dans l'URL ne sont pas acceptés.", "Credentials in the URL are not accepted.").into());
     }
     let ok = match url.host() {
         Some(url::Host::Ipv4(ip)) => public_v4(ip),
@@ -57,7 +57,7 @@ pub fn check_public_url(raw: &str) -> Result<Url, String> {
         }
         None => false,
     };
-    if ok { Ok(url) } else { Err("Adresse locale ou privée refusée.".into()) }
+    if ok { Ok(url) } else { Err(tr!("Adresse locale ou privée refusée.", "Local or private address refused.").into()) }
 }
 
 struct PublicResolver;
@@ -68,7 +68,7 @@ impl Resolve for PublicResolver {
             let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
             let public: Vec<SocketAddr> = found.into_iter().filter(|a| is_public(a.ip())).collect();
             if public.is_empty() {
-                return Err("adresse locale ou privée refusée".into());
+                return Err(tr!("adresse locale ou privée refusée", "local or private address refused").into());
             }
             Ok(Box::new(public.into_iter()) as Addrs)
         })
@@ -83,9 +83,9 @@ pub fn public_client() -> reqwest::Client {
         .timeout(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::custom(|a| {
             if a.previous().len() > 5 {
-                a.error("trop de redirections")
+                a.error(tr!("trop de redirections", "too many redirects"))
             } else if check_public_url(a.url().as_str()).is_err() {
-                a.error("redirection vers une adresse locale refusée")
+                a.error(tr!("redirection vers une adresse locale refusée", "redirect to a local address refused"))
             } else {
                 a.follow()
             }

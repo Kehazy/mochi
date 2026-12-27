@@ -191,7 +191,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version > VERSION {
-            return Err(AppError::msg("Cette base a été créée par une version plus récente de MOCHI."));
+            return Err(AppError::msg(tr!("Cette base a été créée par une version plus récente de MOCHI.", "This database was created by a newer version of MOCHI.")));
         }
         if version == 0 {
             let tx = db.transaction()?;
@@ -252,7 +252,7 @@ impl Store {
         self.db()
             .query_row(&format!("SELECT {CONV} FROM conversations WHERE id = ?1"), [id], conversation)
             .optional()?
-            .ok_or_else(|| AppError::msg("Conversation introuvable"))
+            .ok_or_else(|| AppError::msg(tr!("Conversation introuvable", "Conversation not found")))
     }
 
     pub fn conversations(&self, query: &str) -> Result<Vec<Conversation>> {
@@ -431,10 +431,10 @@ impl Store {
     pub fn add_memory(&self, kind: &str, content: &str, workspace: Option<&str>) -> Result<Memory> {
         let content = content.trim();
         if content.is_empty() || content.chars().count() > 2000 {
-            return Err(AppError::msg("Un souvenir doit contenir entre 1 et 2000 caractères."));
+            return Err(AppError::msg(tr!("Un souvenir doit contenir entre 1 et 2000 caractères.", "A memory must contain between 1 and 2000 characters.")));
         }
         if !["preference", "fact", "project"].contains(&kind) {
-            return Err(AppError::msg("Type de souvenir inconnu : preference, fact ou project."));
+            return Err(AppError::msg(tr!("Type de souvenir inconnu : preference, fact ou project.", "Unknown memory type: preference, fact or project.")));
         }
         let workspace = if kind == "project" { workspace } else { None };
         let same = self.list(
@@ -461,7 +461,7 @@ impl Store {
 
     pub fn update_memory(&self, id: &str, content: &str) -> Result<()> {
         if content.trim().is_empty() {
-            return Err(AppError::msg("Le souvenir est vide."));
+            return Err(AppError::msg(tr!("Le souvenir est vide.", "The memory is empty.")));
         }
         self.db().execute("UPDATE memories SET content = ?2 WHERE id = ?1", [id, content.trim()])?;
         Ok(())

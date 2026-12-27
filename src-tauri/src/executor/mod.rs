@@ -107,7 +107,7 @@ impl Executor {
     pub async fn execute(&self, run: &RunState, settings: &Settings, id: &str, name: &str, input: &Value) -> Block {
         let secrets = self.known_secrets(settings);
         let tool = run.tools(settings).into_iter().find(|(_, t)| t.spec().name == name);
-        let label = tool.as_ref().map_or_else(|| format!("Outil inconnu : {name}"), |(_, t)| t.label(input));
+        let label = tool.as_ref().map_or_else(|| trf!("Outil inconnu : {name}", "Unknown tool: {name}"), |(_, t)| t.label(input));
         let mut action = ActionRow {
             id: new_id(),
             conversation_id: run.conversation_id.clone(),
@@ -129,7 +129,7 @@ impl Executor {
         let start = Instant::now();
         let outcome = match tool {
             Some((plugin, tool)) => self.perform(run, settings, plugin, tool.as_ref(), input, &mut action).await,
-            None => Outcome::Error("Cet outil n'existe pas ou son plugin est désactivé.".into()),
+            None => Outcome::Error(tr!("Cet outil n'existe pas ou son plugin est désactivé.", "This tool does not exist or its plugin is disabled.").into()),
         };
         action.duration_ms = start.elapsed().as_millis() as i64;
 
@@ -138,7 +138,7 @@ impl Executor {
             Outcome::Failed(t) => ("error", t, true),
             Outcome::Error(t) => ("error", t, true),
             Outcome::Denied(t) => ("denied", t, true),
-            Outcome::Cancelled => ("cancelled", "Action arrêtée par l'utilisateur.".into(), true),
+            Outcome::Cancelled => ("cancelled", tr!("Action arrêtée par l'utilisateur.", "Action stopped by the user.").into(), true),
         };
         // Le contexte d'un petit modèle local serait saturé par une seule grosse sortie.
         let max = (settings.context_budget() * 3 / 5).min(30_000);
@@ -152,7 +152,7 @@ impl Executor {
 
     fn record(&self, run: &RunState, action: &ActionRow) {
         if let Err(e) = self.store.save_action(action) {
-            self.emit(&run.conversation_id, AgentEvent::Notice { text: format!("Journal non enregistré. {e}") });
+            self.emit(&run.conversation_id, AgentEvent::Notice { text: trf!("Journal non enregistré. {e}", "Log not saved. {e}") });
         }
         self.emit(&run.conversation_id, AgentEvent::Action { action: action.clone() });
     }
@@ -194,7 +194,7 @@ impl Executor {
         let assessment = match tool.assess(&ctx, input).await {
             Ok(a) => a,
             Err(e) => {
-                if e.starts_with("Commande bloquée") {
+                if e.starts_with(tr!("Commande bloquée", "Command blocked")) {
                     action.decision = "blocked".into();
                 }
                 return Outcome::Error(e);
@@ -236,9 +236,9 @@ impl Executor {
                     action.decision = "denied".into();
                     let feedback = feedback.trim();
                     return Outcome::Denied(if feedback.is_empty() {
-                        "L'utilisateur a refusé cette action. Elle n'a pas été exécutée.".into()
+                        tr!("L'utilisateur a refusé cette action. Elle n'a pas été exécutée.", "The user refused this action. It was not executed.").into()
                     } else {
-                        format!("L'utilisateur a refusé cette action, qui n'a pas été exécutée. Son commentaire : {feedback}")
+                        trf!("L'utilisateur a refusé cette action, qui n'a pas été exécutée. Son commentaire : {feedback}", "The user refused this action, which was not executed. Their comment: {feedback}")
                     });
                 }
                 Some(Decision::Allow) => action.decision = "approved".into(),

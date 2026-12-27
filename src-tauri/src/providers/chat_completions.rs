@@ -15,7 +15,7 @@ pub(crate) fn body(req: &ChatRequest, id: &str) -> Value {
     for m in &req.messages {
         for b in &m.blocks {
             if let Block::ToolResult { tool_use_id, content, is_error, .. } = b {
-                let content = if *is_error { format!("ERREUR : {content}") } else { content.clone() };
+                let content = if *is_error { trf!("ERREUR : {content}", "ERROR: {content}") } else { content.clone() };
                 messages.push(json!({"role": "tool", "tool_call_id": tool_use_id, "content": content}));
             }
         }
@@ -126,7 +126,7 @@ impl Accumulator {
 
     fn finish(self, id: &str) -> Result<Completion, ProviderError> {
         let Some(finish) = self.finish else {
-            return Err(ProviderError::Stream("le flux s'est arrêté avant la fin".into()));
+            return Err(ProviderError::Stream(tr!("le flux s'est arrêté avant la fin", "the stream stopped before the end").into()));
         };
         let mut blocks = vec![];
         if !self.details.is_empty() || !self.reasoning.is_empty() {
@@ -144,7 +144,7 @@ impl Accumulator {
         }
         let stop = match finish.as_str() {
             "length" => StopReason::MaxTokens,
-            "content_filter" => StopReason::Refusal("filtre de contenu".into()),
+            "content_filter" => StopReason::Refusal(tr!("filtre de contenu", "content filter").into()),
             _ if has_calls => StopReason::ToolUse,
             _ => StopReason::EndTurn,
         };
@@ -169,7 +169,7 @@ impl Provider for ChatCompletions {
                 return Ok(true);
             }
             let v = serde_json::from_str::<Value>(data)
-                .map_err(|_| ProviderError::Stream("évènement illisible".into()))?;
+                .map_err(|_| ProviderError::Stream(tr!("évènement illisible", "unreadable event").into()))?;
             acc.event(&v, on_delta)?;
             Ok(false)
         })

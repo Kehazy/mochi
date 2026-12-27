@@ -31,7 +31,7 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
                 Block::ToolResult { tool_use_id, content, is_error, .. } => input.push(json!({
                     "type": "function_call_output",
                     "call_id": tool_use_id,
-                    "output": if *is_error { format!("ERREUR : {content}") } else { content.clone() }
+                    "output": if *is_error { trf!("ERREUR : {content}", "ERROR: {content}") } else { content.clone() }
                 })),
             }
         }
@@ -78,7 +78,7 @@ impl Accumulator {
                 let reason = r["incomplete_details"]["reason"].as_str().unwrap_or("");
                 let stop = if kind == "response.incomplete" {
                     if reason == "content_filter" {
-                        StopReason::Refusal("filtre de contenu".into())
+                        StopReason::Refusal(tr!("filtre de contenu", "content filter").into())
                     } else {
                         StopReason::MaxTokens
                     }
@@ -160,7 +160,7 @@ impl Provider for OpenAi {
             Err(_) => Ok(false),
         })
         .await?;
-        acc.done.ok_or_else(|| ProviderError::Stream("le flux s'est arrêté avant la fin".into()))
+        acc.done.ok_or_else(|| ProviderError::Stream(tr!("le flux s'est arrêté avant la fin", "the stream stopped before the end").into()))
     }
 
     async fn list_models(&self) -> Result<Vec<ModelInfo>, ProviderError> {

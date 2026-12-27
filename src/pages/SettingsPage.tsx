@@ -5,6 +5,7 @@ import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui
 import { useApp, type SettingsTab } from "../hooks/useApp";
 import { api } from "../services/api";
 import type { Connector, Memory, Policy, ProviderInfo, Settings } from "../services/types";
+import { tr } from "../services/i18n";
 
 /** Champ enregistré quand on le quitte ou sur Entrée. */
 function SavedInput({ value, onSave, ...props }: { value: string; onSave: (v: string) => void } & Omit<React.ComponentProps<typeof Input>, "value" | "onChange">) {
@@ -33,8 +34,8 @@ function SecretField({ name, label }: { name: string; label: string }) {
   if (present) {
     return (
       <div className="flex w-full items-center gap-2">
-        <span className="flex flex-1 items-center gap-2 text-ok"><Check size={16} /> Enregistrée</span>
-        <Button tone="danger" onClick={() => void setSecret(name, "")}>Supprimer</Button>
+        <span className="flex flex-1 items-center gap-2 text-ok"><Check size={16} /> {tr("Enregistrée", "Saved")}</span>
+        <Button tone="danger" onClick={() => void setSecret(name, "")}>{tr("Supprimer", "Delete")}</Button>
       </div>
     );
   }
@@ -46,8 +47,8 @@ function SecretField({ name, label }: { name: string; label: string }) {
         if (value.trim() && (await setSecret(name, value))) setValue("");
       }}
     >
-      <Input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Coller la clé" aria-label={label} />
-      <Button type="submit" tone="primary" disabled={!value.trim()}>Enregistrer</Button>
+      <Input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder={tr("Coller la clé", "Paste the key")} aria-label={label} />
+      <Button type="submit" tone="primary" disabled={!value.trim()}>{tr("Enregistrer", "Save")}</Button>
     </form>
   );
 }
@@ -63,7 +64,7 @@ function Provider({ info }: { info: ProviderInfo }) {
     setTest({ state: "busy", text: "" });
     try {
       const n = (await api.listModels(info.id)).length;
-      setTest({ state: "ok", text: `Connexion réussie, ${n} modèle${n > 1 ? "s" : ""}.` });
+      setTest({ state: "ok", text: tr(`Connexion réussie, ${n} modèle${n > 1 ? "s" : ""}.`, `Connected, ${n} model${n === 1 ? "" : "s"}.`) });
     } catch (e) {
       setTest({ state: "error", text: String(e) });
     }
@@ -73,25 +74,25 @@ function Provider({ info }: { info: ProviderInfo }) {
       <div className="flex items-center gap-3">
         <h3 className="flex-1 text-base font-semibold">{info.name}</h3>
         <button type="button" onClick={() => api.openLink(info.key_url).catch(fail)} className="flex items-center gap-1.5 text-[13px] text-muted hover:text-ink">
-          {info.needs_key ? "Obtenir une clé" : "Installer Ollama"} <ExternalLink size={13} />
+          {info.needs_key ? tr("Obtenir une clé", "Get a key") : tr("Installer Ollama", "Install Ollama")} <ExternalLink size={13} />
         </button>
-        {active ? <span className="text-[13px] font-medium text-accent">Utilisé</span> : <Button className="h-8" onClick={() => void saveSettings({ provider: info.id })}>Utiliser</Button>}
+        {active ? <span className="text-[13px] font-medium text-accent">{tr("Utilisé", "In use")}</span> : <Button className="h-8" onClick={() => void saveSettings({ provider: info.id })}>{tr("Utiliser", "Use")}</Button>}
       </div>
       <div className="mt-4 grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3">
         {info.needs_key && (
           <>
-            <span className="text-muted">Clé API</span>
-            <SecretField name={`provider:${info.id}`} label={`Clé API ${info.name}`} />
+            <span className="text-muted">{tr("Clé API", "API key")}</span>
+            <SecretField name={`provider:${info.id}`} label={tr(`Clé API ${info.name}`, `${info.name} API key`)} />
           </>
         )}
-        <span className="text-muted">Modèle</span>
+        <span className="text-muted">{tr("Modèle", "Model")}</span>
         <ModelPicker provider={info.id} className="max-w-80 rounded-lg border border-line" />
-        <span className="text-muted">Adresse</span>
-        <SavedInput value={settings.base_urls[info.id] ?? ""} placeholder={info.base_url} aria-label={`Adresse de ${info.name}`} onSave={(v) => void saveSettings({ base_urls: { ...settings.base_urls, [info.id]: v.trim() } })} />
+        <span className="text-muted">{tr("Adresse", "Address")}</span>
+        <SavedInput value={settings.base_urls[info.id] ?? ""} placeholder={info.base_url} aria-label={tr(`Adresse de ${info.name}`, `${info.name} address`)} onSave={(v) => void saveSettings({ base_urls: { ...settings.base_urls, [info.id]: v.trim() } })} />
       </div>
       <div className="mt-4 flex items-center gap-3">
         <Button disabled={!ready || test.state === "busy"} onClick={() => void check()}>
-          {test.state === "busy" && <LoaderCircle size={15} className="animate-spin" />} Tester la connexion
+          {test.state === "busy" && <LoaderCircle size={15} className="animate-spin" />} {tr("Tester la connexion", "Test connection")}
         </Button>
         <span role="status" className={`selectable min-w-0 flex-1 text-[13px] ${test.state === "error" ? "text-danger" : "text-ok"}`}>{test.text}</span>
       </div>
@@ -103,15 +104,15 @@ function Models() {
   const { boot, saveSettings } = useApp();
   return (
     <>
-      <p className="mb-5 max-w-prose text-muted">Les clés sont gardées dans le Gestionnaire d'identification Windows. Elles ne sont ni affichées ni transmises au modèle.</p>
+      <p className="mb-5 max-w-prose text-muted">{tr("Les clés sont gardées dans le Gestionnaire d'identification Windows. Elles ne sont ni affichées ni transmises au modèle.", "Keys are kept in Windows Credential Manager. They are never displayed or sent to the model.")}</p>
       <div className="space-y-4">{boot!.providers.map((p) => <Provider key={p.id} info={p} />)}</div>
       <div className="mt-6">
-        <Row title="Effort de réflexion" hint="Plus d'effort : meilleurs résultats sur les tâches difficiles, mais plus lent et plus cher. Appliqué par Anthropic, OpenAI et OpenRouter, si le modèle le permet.">
-          <Select value={boot!.settings.effort} aria-label="Effort de réflexion" onChange={(e) => void saveSettings({ effort: e.target.value as Settings["effort"] })}>
-            <option value="auto">Réglage du modèle</option>
-            <option value="low">Faible</option>
-            <option value="medium">Moyen</option>
-            <option value="high">Élevé</option>
+        <Row title={tr("Effort de réflexion", "Reasoning effort")} hint={tr("Plus d'effort : meilleurs résultats sur les tâches difficiles, mais plus lent et plus cher. Appliqué par Anthropic, OpenAI et OpenRouter, si le modèle le permet.", "More effort gives better results on hard tasks, but is slower and more expensive. Applied by Anthropic, OpenAI and OpenRouter when the model supports it.")}>
+          <Select value={boot!.settings.effort} aria-label={tr("Effort de réflexion", "Reasoning effort")} onChange={(e) => void saveSettings({ effort: e.target.value as Settings["effort"] })}>
+            <option value="auto">{tr("Réglage du modèle", "Model default")}</option>
+            <option value="low">{tr("Faible", "Low")}</option>
+            <option value="medium">{tr("Moyen", "Medium")}</option>
+            <option value="high">{tr("Élevé", "High")}</option>
           </Select>
         </Row>
       </div>
@@ -126,7 +127,7 @@ function Plugins() {
     void saveSettings({ plugins: { ...settings.plugins, [id]: { ...(settings.plugins[id] ?? { enabled: true, policy: "standard" }), ...patch } } });
   return (
     <>
-      <p className="mb-2 max-w-prose text-muted">Un plugin désactivé est invisible pour l'agent. Les actions critiques, comme supprimer un fichier ou lire un secret, demandent toujours votre accord.</p>
+      <p className="mb-2 max-w-prose text-muted">{tr("Un plugin désactivé est invisible pour l'agent. Les actions critiques, comme supprimer un fichier ou lire un secret, demandent toujours votre accord.", "A disabled plugin is invisible to the agent. Critical actions, such as deleting a file or reading a secret, always require your approval.")}</p>
       {boot!.plugins.map((p) => {
         const s = settings.plugins[p.id] ?? { enabled: true, policy: "standard" as Policy };
         return (
@@ -138,29 +139,29 @@ function Plugins() {
                 <p className="mt-1.5 font-mono text-xs text-muted">{p.tools.join("  ")}</p>
               </div>
               {p.core ? (
-                <span className="text-[13px] text-muted">Toujours actif</span>
+                <span className="text-[13px] text-muted">{tr("Toujours actif", "Always on")}</span>
               ) : (
                 <>
-                  <Select className="max-w-52" value={s.policy} disabled={!s.enabled} aria-label={`Confirmations de ${p.name}`} onChange={(e) => update(p.id, { policy: e.target.value as Policy })}>
-                    <option value="strict">Demander pour tout</option>
-                    <option value="standard">Demander si sensible</option>
-                    <option value="auto">Automatique</option>
+                  <Select className="max-w-52" value={s.policy} disabled={!s.enabled} aria-label={tr(`Confirmations de ${p.name}`, `Confirmations for ${p.name}`)} onChange={(e) => update(p.id, { policy: e.target.value as Policy })}>
+                    <option value="strict">{tr("Demander pour tout", "Ask for everything")}</option>
+                    <option value="standard">{tr("Demander si sensible", "Ask if sensitive")}</option>
+                    <option value="auto">{tr("Automatique", "Automatic")}</option>
                   </Select>
-                  <div className="pt-1.5"><Switch checked={s.enabled} label={`Activer ${p.name}`} onChange={(enabled) => update(p.id, { enabled })} /></div>
+                  <div className="pt-1.5"><Switch checked={s.enabled} label={tr(`Activer ${p.name}`, `Enable ${p.name}`)} onChange={(enabled) => update(p.id, { enabled })} /></div>
                 </>
               )}
             </div>
             {p.id === "commands" && s.enabled && s.policy === "auto" && (
-              <p className="mt-3 text-[13px] text-warn">En mode automatique, l'agent exécute des commandes avec vos droits Windows sans vous consulter. Réservez-le à un dossier que vous pouvez perdre.</p>
+              <p className="mt-3 text-[13px] text-warn">{tr("En mode automatique, l'agent exécute des commandes avec vos droits Windows sans vous consulter. Réservez-le à un dossier que vous pouvez perdre.", "In automatic mode, the agent runs commands with your Windows permissions without asking you. Use it only for a folder you can afford to lose.")}</p>
             )}
             {p.id === "web" && s.enabled && (
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <Select className="max-w-60" value={settings.search_engine} aria-label="Moteur de recherche" onChange={(e) => void saveSettings({ search_engine: e.target.value as Settings["search_engine"] })}>
-                  <option value="duckduckgo">DuckDuckGo, sans clé</option>
+                <Select className="max-w-60" value={settings.search_engine} aria-label={tr("Moteur de recherche", "Search engine")} onChange={(e) => void saveSettings({ search_engine: e.target.value as Settings["search_engine"] })}>
+                  <option value="duckduckgo">{tr("DuckDuckGo, sans clé", "DuckDuckGo, no key")}</option>
                   <option value="brave">Brave Search API</option>
                   <option value="tavily">Tavily</option>
                 </Select>
-                {settings.search_engine !== "duckduckgo" && <div className="w-full max-w-sm"><SecretField key={settings.search_engine} name={`search:${settings.search_engine}`} label="Clé du moteur de recherche" /></div>}
+                {settings.search_engine !== "duckduckgo" && <div className="w-full max-w-sm"><SecretField key={settings.search_engine} name={`search:${settings.search_engine}`} label={tr("Clé du moteur de recherche", "Search engine key")} /></div>}
               </div>
             )}
           </div>
@@ -178,7 +179,7 @@ function Connectors() {
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => d && { ...d, [k]: e.target.value });
   return (
     <>
-      <p className="mb-5 max-w-prose text-muted">Déclarez une API pour que l'agent puisse l'appeler. Son secret est ajouté par MOCHI au moment de l'envoi, et seulement vers l'adresse indiquée.</p>
+      <p className="mb-5 max-w-prose text-muted">{tr("Déclarez une API pour que l'agent puisse l'appeler. Son secret est ajouté par MOCHI au moment de l'envoi, et seulement vers l'adresse indiquée.", "Declare an API so the agent can call it. MOCHI adds its secret when sending the request, and only to the address you give.")}</p>
       <div className="space-y-4">
         {list.map((c) => (
           <section key={c.id} className="rounded-2xl border border-line p-5">
@@ -188,12 +189,12 @@ function Connectors() {
                 <p className="selectable truncate font-mono text-[13px] text-muted">{c.base_url}</p>
                 {c.description && <p className="mt-1 text-muted">{c.description}</p>}
               </div>
-              <IconButton label={`Supprimer ${c.name}`} onClick={() => void saveSettings({ connectors: list.filter((x) => x.id !== c.id) })}><Trash2 size={16} /></IconButton>
+              <IconButton label={tr(`Supprimer ${c.name}`, `Delete ${c.name}`)} onClick={() => void saveSettings({ connectors: list.filter((x) => x.id !== c.id) })}><Trash2 size={16} /></IconButton>
             </div>
-            {c.auth_header && <div className="mt-4 max-w-md"><SecretField name={`connector:${c.id}`} label={`Secret de ${c.name}`} /></div>}
+            {c.auth_header && <div className="mt-4 max-w-md"><SecretField name={`connector:${c.id}`} label={tr(`Secret de ${c.name}`, `Secret for ${c.name}`)} /></div>}
           </section>
         ))}
-        {!list.length && !draft && <p className="text-muted">Aucun connecteur.</p>}
+        {!list.length && !draft && <p className="text-muted">{tr("Aucun connecteur.", "No connectors.")}</p>}
         {draft ? (
           <form
             className="grid grid-cols-2 gap-4 rounded-2xl border border-line bg-panel p-5"
@@ -203,25 +204,25 @@ function Connectors() {
               if (await saveSettings({ connectors: [...list, c] })) setDraft(null);
             }}
           >
-            <label className="space-y-1.5"><span className="text-muted">Nom</span><Input autoFocus required value={draft.name} onChange={set("name")} /></label>
-            <label className="space-y-1.5"><span className="text-muted">Adresse de base</span><Input required value={draft.base_url} onChange={set("base_url")} placeholder="https://api.exemple.com/v1" /></label>
-            <label className="col-span-2 space-y-1.5"><span className="text-muted">À quoi sert-elle ? L'agent lit cette description.</span><Input value={draft.description} onChange={set("description")} /></label>
-            <label className="space-y-1.5"><span className="text-muted">En-tête d'authentification, vide si aucun</span><Input value={draft.auth_header} onChange={set("auth_header")} /></label>
-            <label className="space-y-1.5"><span className="text-muted">Préfixe de la valeur</span><Input value={draft.auth_prefix} onChange={set("auth_prefix")} /></label>
+            <label className="space-y-1.5"><span className="text-muted">{tr("Nom", "Name")}</span><Input autoFocus required value={draft.name} onChange={set("name")} /></label>
+            <label className="space-y-1.5"><span className="text-muted">{tr("Adresse de base", "Base address")}</span><Input required value={draft.base_url} onChange={set("base_url")} placeholder="https://api.exemple.com/v1" /></label>
+            <label className="col-span-2 space-y-1.5"><span className="text-muted">{tr("À quoi sert-elle ? L'agent lit cette description.", "What is it for? The agent reads this description.")}</span><Input value={draft.description} onChange={set("description")} /></label>
+            <label className="space-y-1.5"><span className="text-muted">{tr("En-tête d'authentification, vide si aucun", "Authentication header, empty if none")}</span><Input value={draft.auth_header} onChange={set("auth_header")} /></label>
+            <label className="space-y-1.5"><span className="text-muted">{tr("Préfixe de la valeur", "Value prefix")}</span><Input value={draft.auth_prefix} onChange={set("auth_prefix")} /></label>
             <div className="col-span-2 flex justify-end gap-2">
-              <Button onClick={() => setDraft(null)}>Annuler</Button>
-              <Button type="submit" tone="primary">Ajouter</Button>
+              <Button onClick={() => setDraft(null)}>{tr("Annuler", "Cancel")}</Button>
+              <Button type="submit" tone="primary">{tr("Ajouter", "Add")}</Button>
             </div>
           </form>
         ) : (
-          <Button onClick={() => setDraft(empty)}><Plus size={16} /> Ajouter un connecteur</Button>
+          <Button onClick={() => setDraft(empty)}><Plus size={16} /> {tr("Ajouter un connecteur", "Add a connector")}</Button>
         )}
       </div>
     </>
   );
 }
 
-const kinds = { preference: "Préférence", fact: "Fait", project: "Projet" };
+const kinds = { preference: tr("Préférence", "Preference"), fact: tr("Fait", "Fact"), project: tr("Projet", "Project") };
 
 function MemoryTab() {
   const { boot, saveSettings, fail } = useApp();
@@ -234,8 +235,8 @@ function MemoryTab() {
   const act = (p: Promise<unknown>) => p.catch(fail).finally(load);
   return (
     <>
-      <Row title="Mémoire à long terme" hint="Quand elle est active, vos souvenirs sont joints aux nouvelles demandes et l'agent peut en ajouter.">
-        <Switch checked={boot!.settings.memory_enabled} label="Mémoire à long terme" onChange={(memory_enabled) => void saveSettings({ memory_enabled })} />
+      <Row title={tr("Mémoire à long terme", "Long-term memory")} hint={tr("Quand elle est active, vos souvenirs sont joints aux nouvelles demandes et l'agent peut en ajouter.", "When it is on, your memories are attached to new requests and the agent can add more.")}>
+        <Switch checked={boot!.settings.memory_enabled} label={tr("Mémoire à long terme", "Long-term memory")} onChange={(memory_enabled) => void saveSettings({ memory_enabled })} />
       </Row>
       <form
         className="mt-6 flex gap-2"
@@ -245,24 +246,24 @@ function MemoryTab() {
           void act(api.addMemory(kind, content).then(() => setContent("")));
         }}
       >
-        <Select className="max-w-36" value={kind} aria-label="Type de souvenir" onChange={(e) => setKind(e.target.value)}>
-          <option value="preference">Préférence</option>
-          <option value="fact">Fait</option>
+        <Select className="max-w-36" value={kind} aria-label={tr("Type de souvenir", "Type of memory")} onChange={(e) => setKind(e.target.value)}>
+          <option value="preference">{tr("Préférence", "Preference")}</option>
+          <option value="fact">{tr("Fait", "Fact")}</option>
         </Select>
-        <Input value={content} onChange={(e) => setContent(e.target.value)} placeholder="Par exemple : je préfère TypeScript" aria-label="Nouveau souvenir" />
-        <Button type="submit" tone="primary" disabled={!content.trim()}>Ajouter</Button>
+        <Input value={content} onChange={(e) => setContent(e.target.value)} placeholder={tr("Par exemple : je préfère TypeScript", "For example: I prefer TypeScript")} aria-label={tr("Nouveau souvenir", "New memory")} />
+        <Button type="submit" tone="primary" disabled={!content.trim()}>{tr("Ajouter", "Add")}</Button>
       </form>
-      <Input className="mt-6 max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrer les souvenirs" aria-label="Filtrer les souvenirs" />
+      <Input className="mt-6 max-w-sm" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Filtrer les souvenirs", "Filter memories")} aria-label={tr("Filtrer les souvenirs", "Filter memories")} />
       <ul className="mt-3 divide-y divide-line">
         {list?.map((m) => (
           <li key={m.id} className="flex items-center gap-3 py-2.5">
             <span className="w-24 shrink-0 text-[13px] text-muted" title={m.workspace ?? undefined}>{kinds[m.kind]}</span>
-            <SavedInput value={m.content} aria-label="Souvenir" className="border-transparent bg-transparent hover:border-line" onSave={(v) => void act(api.updateMemory(m.id, v))} />
-            <IconButton label="Supprimer ce souvenir" onClick={() => void act(api.deleteMemory(m.id))}><Trash2 size={15} /></IconButton>
+            <SavedInput value={m.content} aria-label={tr("Souvenir", "Memory")} className="border-transparent bg-transparent hover:border-line" onSave={(v) => void act(api.updateMemory(m.id, v))} />
+            <IconButton label={tr("Supprimer ce souvenir", "Delete this memory")} onClick={() => void act(api.deleteMemory(m.id))}><Trash2 size={15} /></IconButton>
           </li>
         ))}
       </ul>
-      {list && !list.length && <p className="mt-4 text-muted">{query ? "Aucun souvenir trouvé." : "Aucun souvenir."}</p>}
+      {list && !list.length && <p className="mt-4 text-muted">{query ? tr("Aucun souvenir trouvé.", "No memories found.") : tr("Aucun souvenir.", "No memories.")}</p>}
     </>
   );
 }
@@ -271,26 +272,33 @@ function General() {
   const { boot, saveSettings } = useApp();
   return (
     <>
-      <Row title="Thème">
-        <Select value={boot!.settings.theme} aria-label="Thème" onChange={(e) => void saveSettings({ theme: e.target.value as Settings["theme"] })}>
-          <option value="dark">Sombre</option>
-          <option value="light">Clair</option>
+      <Row title="Langue / Language" hint={tr("S'applique à l'interface, aux agents et aux nouveaux messages. L'historique garde sa langue d'origine.", "Applies to the interface, the agents and new messages. History keeps its original language.")}>
+        <Select value={boot!.settings.language} aria-label="Langue / Language" onChange={(e) => void saveSettings({ language: e.target.value as Settings["language"] })}>
+          <option value="auto">{tr("Langue de Windows", "Windows language")}</option>
+          <option value="fr">Français</option>
+          <option value="en">English</option>
         </Select>
       </Row>
-      <Row title="Étapes par tâche" hint="Nombre maximal d'échanges avec le modèle avant une pause."><NumberInput name="max_steps" label="Étapes par tâche" /></Row>
-      <Row title="Durée maximale d'une commande" hint="En secondes. La commande et ses processus sont ensuite arrêtés."><NumberInput name="command_timeout_secs" label="Durée maximale d'une commande" /></Row>
-      <Row title="Taille de la conversation envoyée" hint="En jetons, pour les modèles en ligne. Au-delà, les anciens résultats sont allégés. À réduire si votre modèle accepte moins."><NumberInput name="context_tokens" label="Taille de la conversation envoyée" /></Row>
-      <Row title="Contexte Ollama" hint="En jetons. Une valeur élevée demande plus de mémoire vidéo."><NumberInput name="ollama_num_ctx" label="Contexte Ollama" /></Row>
+      <Row title={tr("Thème", "Theme")}>
+        <Select value={boot!.settings.theme} aria-label={tr("Thème", "Theme")} onChange={(e) => void saveSettings({ theme: e.target.value as Settings["theme"] })}>
+          <option value="dark">{tr("Sombre", "Dark")}</option>
+          <option value="light">{tr("Clair", "Light")}</option>
+        </Select>
+      </Row>
+      <Row title={tr("Étapes par tâche", "Steps per task")} hint={tr("Nombre maximal d'échanges avec le modèle avant une pause.", "Maximum number of exchanges with the model before a pause.")}><NumberInput name="max_steps" label={tr("Étapes par tâche", "Steps per task")} /></Row>
+      <Row title={tr("Durée maximale d'une commande", "Maximum command duration")} hint={tr("En secondes. La commande et ses processus sont ensuite arrêtés.", "In seconds. The command and its processes are then stopped.")}><NumberInput name="command_timeout_secs" label={tr("Durée maximale d'une commande", "Maximum command duration")} /></Row>
+      <Row title={tr("Taille de la conversation envoyée", "Size of the conversation sent")} hint={tr("En jetons, pour les modèles en ligne. Au-delà, les anciens résultats sont allégés. À réduire si votre modèle accepte moins.", "In tokens, for online models. Beyond this, old results are trimmed. Lower it if your model accepts less.")}><NumberInput name="context_tokens" label={tr("Taille de la conversation envoyée", "Size of the conversation sent")} /></Row>
+      <Row title={tr("Contexte Ollama", "Ollama context")} hint={tr("En jetons. Une valeur élevée demande plus de mémoire vidéo.", "In tokens. A high value needs more video memory.")}><NumberInput name="ollama_num_ctx" label={tr("Contexte Ollama", "Ollama context")} /></Row>
     </>
   );
 }
 
 const tabs: { id: SettingsTab; name: string; view: () => React.ReactNode }[] = [
-  { id: "models", name: "Modèles IA", view: () => <Models /> },
+  { id: "models", name: tr("Modèles IA", "AI models"), view: () => <Models /> },
   { id: "plugins", name: "Plugins", view: () => <Plugins /> },
-  { id: "connectors", name: "Connecteurs API", view: () => <Connectors /> },
-  { id: "memory", name: "Mémoire", view: () => <MemoryTab /> },
-  { id: "general", name: "Général", view: () => <General /> },
+  { id: "connectors", name: tr("Connecteurs API", "API connectors"), view: () => <Connectors /> },
+  { id: "memory", name: tr("Mémoire", "Memory"), view: () => <MemoryTab /> },
+  { id: "general", name: tr("Général", "General"), view: () => <General /> },
 ];
 
 export function SettingsPage() {
@@ -298,7 +306,7 @@ export function SettingsPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-8 py-10">
-        <h1 className="text-2xl font-semibold tracking-tight">Paramètres</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{tr("Paramètres", "Settings")}</h1>
         <div role="tablist" className="mb-7 mt-5 flex flex-wrap gap-x-6 border-b border-line">
           {tabs.map((t) => (
             <button

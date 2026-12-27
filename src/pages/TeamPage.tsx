@@ -8,11 +8,12 @@ import { useApp } from "../hooks/useApp";
 import { useTeam } from "../hooks/useTeam";
 import { api } from "../services/api";
 import type { TeamLimits, TeamMemory } from "../services/types";
+import { tr } from "../services/i18n";
 
 const limitFields: { key: keyof TeamLimits; label: string }[] = [
-  { key: "max_tokens", label: "Jetons au total" },
-  { key: "max_minutes", label: "Durée en minutes" },
-  { key: "max_parallel", label: "Agents en même temps" },
+  { key: "max_tokens", label: tr("Jetons au total", "Total tokens") },
+  { key: "max_minutes", label: tr("Durée en minutes", "Duration in minutes") },
+  { key: "max_parallel", label: tr("Agents en même temps", "Agents at the same time") },
 ];
 
 function Limits() {
@@ -51,7 +52,7 @@ function Launcher() {
     setBusy(false);
   };
   return (
-    <section aria-label="Nouvelle mission" className="rounded-2xl border border-line bg-panel transition focus-within:border-muted/60">
+    <section aria-label={tr("Nouvelle mission", "New mission")} className="rounded-2xl border border-line bg-panel transition focus-within:border-muted/60">
       <textarea
         rows={3}
         value={text}
@@ -62,19 +63,19 @@ function Launcher() {
             void launch();
           }
         }}
-        placeholder="Confiez une mission au Manager. Il compose l'équipe et répartit le travail."
-        aria-label="Objectif de la mission"
+        placeholder={tr("Confiez une mission au Manager. Il compose l'équipe et répartit le travail.", "Give the Manager a mission. It puts the team together and distributes the work.")}
+        aria-label={tr("Objectif de la mission", "Mission objective")}
         className="block w-full resize-none bg-transparent px-4 pt-3.5 text-[15px] placeholder:text-muted/80 focus:outline-none"
       />
       <div className="flex items-center gap-1 p-2">
         <button type="button" title={folder ?? undefined} onClick={() => void attempt(async () => setFolder((await api.pickFolder()) ?? folder))} className="flex h-8 min-w-0 items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted transition hover:bg-raised hover:text-ink">
-          <FolderOpen size={15} className={folder ? "text-accent" : ""} /> <span className="truncate">{folder ? folderName(folder) : "Choisir le dossier commun"}</span>
+          <FolderOpen size={15} className={folder ? "text-accent" : ""} /> <span className="truncate">{folder ? folderName(folder) : tr("Choisir le dossier commun", "Choose the shared folder")}</span>
         </button>
-        {folder && <IconButton label="Retirer le dossier" className="size-6" onClick={() => setFolder(null)}><X size={13} /></IconButton>}
+        {folder && <IconButton label={tr("Retirer le dossier", "Remove folder")} className="size-6" onClick={() => setFolder(null)}><X size={13} /></IconButton>}
         <button type="button" aria-expanded={limits} onClick={() => setLimits(!limits)} className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted transition hover:bg-raised hover:text-ink">
-          <SlidersHorizontal size={15} /> Limites
+          <SlidersHorizontal size={15} /> {tr("Limites", "Limits")}
         </button>
-        <Button tone="primary" className="ml-auto" disabled={!text.trim() || busy} onClick={() => void launch()}><Rocket size={16} /> Lancer la mission</Button>
+        <Button tone="primary" className="ml-auto" disabled={!text.trim() || busy} onClick={() => void launch()}><Rocket size={16} /> {tr("Lancer la mission", "Start mission")}</Button>
       </div>
       {limits && <Limits />}
     </section>
@@ -89,17 +90,17 @@ function SharedMemory() {
   useEffect(load, [load]);
   return (
     <section>
-      <h2 className="text-base font-semibold">Mémoire partagée</h2>
-      <p className="mb-3 text-[13px] text-muted">Consultée par les agents qui y ont accès.</p>
+      <h2 className="text-base font-semibold">{tr("Mémoire partagée", "Shared memory")}</h2>
+      <p className="mb-3 text-[13px] text-muted">{tr("Consultée par les agents qui y ont accès.", "Consulted by the agents that have access to it.")}</p>
       <form className="flex max-w-xl gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void api.addTeamMemory(null, text).then(() => setText(""), fail).finally(load); }}>
-        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Information utile à toute l'équipe" aria-label="Nouveau souvenir partagé" />
-        <Button type="submit" disabled={!text.trim()}>Ajouter</Button>
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("Information utile à toute l'équipe", "Information useful to the whole team")} aria-label={tr("Nouveau souvenir partagé", "New shared memory")} />
+        <Button type="submit" disabled={!text.trim()}>{tr("Ajouter", "Add")}</Button>
       </form>
       <ul className="mt-2 max-w-3xl divide-y divide-line">
         {list?.map((m) => (
           <li key={m.id} className="flex items-start gap-3 py-2.5">
-            <span className="min-w-0 flex-1"><span className="selectable block break-words">{m.content}</span><span className="text-xs text-muted">Par {m.author}{m.workspace && `, pour ${folderName(m.workspace)}`}</span></span>
-            <IconButton label="Supprimer ce souvenir partagé" onClick={() => void api.deleteTeamMemory(m.id).catch(fail).finally(load)}><Trash2 size={15} /></IconButton>
+            <span className="min-w-0 flex-1"><span className="selectable block break-words">{m.content}</span><span className="text-xs text-muted">{tr("Par", "By")} {m.author}{m.workspace && `, ${tr("pour", "for")} ${folderName(m.workspace)}`}</span></span>
+            <IconButton label={tr("Supprimer ce souvenir partagé", "Delete this shared memory")} onClick={() => void api.deleteTeamMemory(m.id).catch(fail).finally(load)}><Trash2 size={15} /></IconButton>
           </li>
         ))}
       </ul>
@@ -126,21 +127,21 @@ function Dashboard() {
   const active = Object.values(view?.statuses ?? {}).filter(([s]) => s === "working").length;
   const stats = [
     { label: "agents", n: agents.filter((a) => a.enabled).length },
-    { label: "actifs", n: active, tone: active ? "text-accent" : "" },
-    { label: "missions en cours", n: running.length, tone: running.length ? "text-accent" : "" },
-    { label: "terminées", n: missions.filter((m) => m.status === "completed").length },
-    { label: "en erreur", n: missions.filter((m) => m.status === "failed" || m.status === "limit").length },
+    { label: tr("actifs", "active"), n: active, tone: active ? "text-accent" : "" },
+    { label: tr("missions en cours", "missions running"), n: running.length, tone: running.length ? "text-accent" : "" },
+    { label: tr("terminées", "completed"), n: missions.filter((m) => m.status === "completed").length },
+    { label: tr("en erreur", "failed"), n: missions.filter((m) => m.status === "failed" || m.status === "limit").length },
   ];
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-10 px-8 py-9">
         <header className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="flex-1 text-2xl font-semibold tracking-tight">Équipe</h1>
-            {running.length > 0 && <Button tone="danger" title="Arrête toutes les missions et toutes les conversations" onClick={() => void attempt(() => api.stopEverything())}><OctagonX size={16} /> Arrêt d'urgence</Button>}
-            <Button onClick={() => edit(blank)}><Plus size={16} /> Créer un agent</Button>
+            <h1 className="flex-1 text-2xl font-semibold tracking-tight">{tr("Équipe", "Team")}</h1>
+            {running.length > 0 && <Button tone="danger" title={tr("Arrête toutes les missions et toutes les conversations", "Stops all missions and all conversations")} onClick={() => void attempt(() => api.stopEverything())}><OctagonX size={16} /> {tr("Arrêt d'urgence", "Emergency stop")}</Button>}
+            <Button onClick={() => edit(blank)}><Plus size={16} /> {tr("Créer un agent", "Create an agent")}</Button>
           </div>
-          <dl className="flex flex-wrap gap-x-9 gap-y-2" aria-label="Tableau de bord">
+          <dl className="flex flex-wrap gap-x-9 gap-y-2" aria-label={tr("Tableau de bord", "Dashboard")}>
             {stats.map((s) => (
               <div key={s.label} className="flex items-baseline gap-2">
                 <dd className={`text-lg font-semibold tabular-nums ${s.tone ?? ""}`}>{s.n}</dd>
@@ -164,13 +165,13 @@ function Dashboard() {
               <li key={m.id}>
                 <button type="button" onClick={() => void open(m.id)} className="flex w-full items-center gap-4 py-2.5 text-left transition hover:text-accent">
                   <span className="min-w-0 flex-1 truncate">{m.title}</span>
-                  <span className={`text-[13px] ${waiting[m.id] ? "text-warn" : missionTone(m.status)}`}>{waiting[m.id] ? "Accord demandé" : missionText[m.status]}</span>
+                  <span className={`text-[13px] ${waiting[m.id] ? "text-warn" : missionTone(m.status)}`}>{waiting[m.id] ? tr("Accord demandé", "Approval needed") : missionText[m.status]}</span>
                   <span className="w-28 text-right text-[13px] tabular-nums text-muted">{when(m.created_at)}</span>
                 </button>
               </li>
             ))}
           </ul>
-          {!missions.length && <p className="text-muted">Aucune mission pour le moment. Décrivez un objectif ci-dessus pour commencer.</p>}
+          {!missions.length && <p className="text-muted">{tr("Aucune mission pour le moment. Décrivez un objectif ci-dessus pour commencer.", "No missions yet. Describe an objective above to get started.")}</p>}
         </section>
         <SharedMemory />
       </div>

@@ -7,6 +7,7 @@ import type { MissionState } from "../../services/mission";
 import type { FileVersion } from "../../services/types";
 import { Markdown } from "../Markdown";
 import { Button, Select, when } from "../ui";
+import { tr } from "../../services/i18n";
 
 const kinds = { report: "rapport", note: "note", code: "code", design: "maquette" };
 type Selection = { type: "doc" | "file"; name: string };
@@ -51,7 +52,7 @@ export function Workspace({ s }: { s: MissionState }) {
     <div className="flex h-full min-h-0">
       <div className="w-60 shrink-0 space-y-6 overflow-y-auto border-r border-line px-3 py-5">
         <section>
-          <h2 className="mb-1.5 px-2.5 font-semibold">Documents partagés</h2>
+          <h2 className="mb-1.5 px-2.5 font-semibold">{tr("Documents partagés", "Shared documents")}</h2>
           {s.artifacts.map((a) => (
             <button key={a.name} type="button" className={row("doc", a.name)} onClick={() => pick("doc", a.name)}>
               <FileText size={15} className="shrink-0" />
@@ -61,10 +62,10 @@ export function Workspace({ s }: { s: MissionState }) {
               </span>
             </button>
           ))}
-          {!s.artifacts.length && <p className="px-2.5 text-[13px] text-muted">Aucun document pour le moment.</p>}
+          {!s.artifacts.length && <p className="px-2.5 text-[13px] text-muted">{tr("Aucun document pour le moment.", "No documents yet.")}</p>}
         </section>
         <section>
-          <h2 className="mb-1.5 px-2.5 font-semibold">Fichiers modifiés</h2>
+          <h2 className="mb-1.5 px-2.5 font-semibold">{tr("Fichiers modifiés", "Modified files")}</h2>
           {[...files].map(([path, list]) => (
             <button key={path} type="button" className={row("file", path)} onClick={() => pick("file", path)}>
               <History size={15} className="shrink-0" />
@@ -74,7 +75,7 @@ export function Workspace({ s }: { s: MissionState }) {
               </span>
             </button>
           ))}
-          <p className="mt-2 px-2.5 text-[13px] text-muted">{files.size ? "" : "Aucun fichier. "}Les changements faits par une commande n'apparaissent pas ici.</p>
+          <p className="mt-2 px-2.5 text-[13px] text-muted">{files.size ? "" : tr("Aucun fichier. ", "No files. ")}{tr("Les changements faits par une commande n'apparaissent pas ici.", "Changes made by a command do not appear here.")}</p>
         </section>
       </div>
       {sel ? (
@@ -91,12 +92,12 @@ export function Workspace({ s }: { s: MissionState }) {
             >
               {doc
                 ? Array.from({ length: doc.version }, (_, i) => doc.version - i).map((n) => <option key={n} value={n}>Version {n}</option>)
-                : history.toReversed().map((f) => <option key={f.version} value={f.version}>{f.version ? `Version ${f.version}, ${f.author}` : "Avant la mission"}, {when(f.created_at)}</option>)}
+                : history.toReversed().map((f) => <option key={f.version} value={f.version}>{f.version ? `Version ${f.version}, ${f.author}` : tr("Avant la mission", "Before the mission")}, {when(f.created_at)}</option>)}
             </Select>
-            {sel.type === "file" && v !== latest && !s.running && !ask && <Button onClick={() => setAsk(true)}><RotateCcw size={15} /> Restaurer cette version</Button>}
+            {sel.type === "file" && v !== latest && !s.running && !ask && <Button onClick={() => setAsk(true)}><RotateCcw size={15} /> {tr("Restaurer cette version", "Restore this version")}</Button>}
             {ask && (
               <>
-                <span className="text-[13px]">{content === null ? "Le fichier ira à la corbeille." : "Le fichier actuel sera remplacé."}</span>
+                <span className="text-[13px]">{content === null ? tr("Le fichier ira à la corbeille.", "The file will go to the recycle bin.") : tr("Le fichier actuel sera remplacé.", "The current file will be replaced.")}</span>
                 <Button
                   tone="danger"
                   onClick={() =>
@@ -106,15 +107,15 @@ export function Workspace({ s }: { s: MissionState }) {
                     })
                   }
                 >
-                  Confirmer
+                  {tr("Confirmer", "Confirm")}
                 </Button>
-                <Button onClick={() => setAsk(false)}>Annuler</Button>
+                <Button onClick={() => setAsk(false)}>{tr("Annuler", "Cancel")}</Button>
               </>
             )}
           </header>
           <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
             {content === null ? (
-              <p className="text-muted">Dans cette version, le fichier n'existe pas.</p>
+              <p className="text-muted">{tr("Dans cette version, le fichier n'existe pas.", "In this version, the file does not exist.")}</p>
             ) : doc && doc.kind !== "code" ? (
               <div className="max-w-3xl"><Markdown text={content} /></div>
             ) : (
@@ -123,7 +124,7 @@ export function Workspace({ s }: { s: MissionState }) {
           </div>
         </div>
       ) : (
-        <p className="m-auto max-w-xs px-6 text-center text-muted">Choisissez un document ou un fichier pour voir son contenu et ses versions.</p>
+        <p className="m-auto max-w-xs px-6 text-center text-muted">{tr("Choisissez un document ou un fichier pour voir son contenu et ses versions.", "Choose a document or file to see its content and versions.")}</p>
       )}
     </div>
   );

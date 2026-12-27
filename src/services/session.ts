@@ -88,26 +88,26 @@ export function reduce(s: Session, e: AgentEvent): Session {
 
 /** Bilan des actions réellement exécutées, tiré du journal et non du texte du modèle. */
 export function summarize(actions: Action[]) {
-  const files = new Map<string, { path: string; state: "créé" | "modifié" | "corbeille"; added: number; removed: number }>();
+  const files = new Map<string, { path: string; state: "created" | "modified" | "trashed"; added: number; removed: number }>();
   const other: Exclude<Effect, { path: string }>[] = [];
   for (const e of actions.flatMap((a) => a.effects)) {
     switch (e.kind) {
       case "file_created":
-        files.set(e.path, { path: e.path, state: "créé", added: 0, removed: 0 });
+        files.set(e.path, { path: e.path, state: "created", added: 0, removed: 0 });
         break;
       case "file_modified": {
         const f = files.get(e.path);
-        const created = f?.state === "créé";
+        const created = f?.state === "created";
         files.set(e.path, {
           path: e.path,
-          state: created ? "créé" : "modifié",
+          state: created ? "created" : "modified",
           added: created ? 0 : (f?.added ?? 0) + e.added,
           removed: created ? 0 : (f?.removed ?? 0) + e.removed,
         });
         break;
       }
       case "file_deleted":
-        files.set(e.path, { path: e.path, state: "corbeille", added: 0, removed: 0 });
+        files.set(e.path, { path: e.path, state: "trashed", added: 0, removed: 0 });
         break;
       default:
         other.push(e);

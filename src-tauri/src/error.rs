@@ -3,11 +3,11 @@ use serde::Serialize;
 /// Erreur renvoyée à l'interface : un message lisible, jamais de secret.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("Base de données : {0}")]
+    #[error("{p}{0}", p = tr!("Base de données : ", "Database: "))]
     Db(#[from] rusqlite::Error),
-    #[error("Données illisibles : {0}")]
+    #[error("{p}{0}", p = tr!("Données illisibles : ", "Unreadable data: "))]
     Json(#[from] serde_json::Error),
-    #[error("Fichier : {0}")]
+    #[error("{p}{0}", p = tr!("Fichier : ", "File: "))]
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Msg(String),

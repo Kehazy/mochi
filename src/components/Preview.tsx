@@ -1,3 +1,4 @@
+import { tr } from "../services/i18n";
 import type { Preview as PreviewData } from "../services/types";
 
 const box = "selectable max-h-72 overflow-auto rounded-lg border border-line bg-bg font-mono text-[12.5px] leading-relaxed";
@@ -39,7 +40,7 @@ export function PreviewView({ preview }: { preview: PreviewData }) {
       return (
         <div>
           <pre className={`${box} whitespace-pre-wrap break-all p-3`}>{preview.command}</pre>
-          <div className="selectable mt-1.5 truncate text-[12.5px] text-muted">Dans {preview.cwd}</div>
+          <div className="selectable mt-1.5 truncate text-[12.5px] text-muted">{tr("Dans", "In")} {preview.cwd}</div>
         </div>
       );
     case "http":

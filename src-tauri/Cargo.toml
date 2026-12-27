@@ -1,6 +1,6 @@
 [package]
 name = "mochi"
-version = "0.1.1"
+version = "0.2.0"
 description = "MOCHI - agent IA autonome"
 edition = "2021"
 rust-version = "1.85"
@@ -28,6 +28,10 @@ path = "../tests/tools.rs"
 [[test]]
 name = "team"
 path = "../tests/team.rs"
+
+[[test]]
+name = "language"
+path = "../tests/language.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -58,7 +62,7 @@ url = "2"
 dunce = "1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
 
 [profile.dev]
 debug = 1

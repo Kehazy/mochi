@@ -40,13 +40,13 @@ pub struct Plan {
 impl Plan {
     pub fn validate(&self) -> Result<(), String> {
         if self.steps.is_empty() || self.steps.len() > 30 {
-            return Err("Le plan doit contenir entre 1 et 30 étapes.".into());
+            return Err(tr!("Le plan doit contenir entre 1 et 30 étapes.", "The plan must contain between 1 and 30 steps.").into());
         }
         if self.steps.iter().any(|s| s.title.trim().is_empty()) {
-            return Err("Chaque étape doit avoir un titre.".into());
+            return Err(tr!("Chaque étape doit avoir un titre.", "Each step must have a title.").into());
         }
         if self.steps.iter().filter(|s| s.status == StepStatus::InProgress).count() > 1 {
-            return Err("Une seule étape peut être in_progress à la fois.".into());
+            return Err(tr!("Une seule étape peut être in_progress à la fois.", "Only one step can be in_progress at a time.").into());
         }
         Ok(())
     }
@@ -61,7 +61,7 @@ impl Plan {
 
     pub fn progress(&self) -> String {
         let closed = self.steps.len() - self.open_steps().len();
-        format!("{closed}/{} étapes terminées", self.steps.len())
+        trf!("{closed}/{} étapes terminées", "{closed}/{} steps completed", self.steps.len())
     }
 }
 

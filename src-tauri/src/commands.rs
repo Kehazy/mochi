@@ -46,6 +46,8 @@ pub struct PluginView {
 #[derive(Serialize)]
 pub struct Bootstrap {
     version: &'static str,
+    /// Langue affichée, une fois `auto` résolu.
+    language: &'static str,
     settings: Settings,
     providers: Vec<ProviderInfo>,
     plugins: Vec<PluginView>,
@@ -72,6 +74,7 @@ fn snapshot(state: &AppState) -> Result<Bootstrap> {
     }
     Ok(Bootstrap {
         version: env!("CARGO_PKG_VERSION"),
+        language: crate::i18n::code(),
         providers: config::providers(),
         plugins: tools::plugins()
             .into_iter()
@@ -105,19 +108,24 @@ pub async fn save_settings(state: App<'_>, settings: Settings) -> Result<Bootstr
         }
     }
     state.store.save_settings(&settings)?;
+    let before = crate::i18n::code();
+    crate::i18n::set(&settings.language);
+    if crate::i18n::code() != before {
+        state.store.localize_agents(state.store.agents()?)?;
+    }
     snapshot(&state)
 }
 
 #[tauri::command]
 pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<Bootstrap> {
     if !secret_names(&state.store.settings()?).contains(&name) {
-        return Err(AppError::msg("Secret inconnu"));
+        return Err(AppError::msg(tr!("Secret inconnu", "Unknown secret")));
     }
     let value = value.trim();
     if value.is_empty() {
         state.secrets.delete(&name).map_err(AppError::Msg)?;
     } else if value.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err(AppError::msg("La clé contient des espaces ou des caractères invalides."));
+        return Err(AppError::msg(tr!("La clé contient des espaces ou des caractères invalides.", "The key contains spaces or invalid characters.")));
     } else {
         state.secrets.set(&name, value).map_err(AppError::Msg)?;
     }
@@ -168,14 +176,14 @@ pub async fn open_conversation(state: App<'_>, id: String) -> Result<Conversatio
 #[tauri::command]
 pub async fn create_conversation(state: App<'_>, workspace: Option<String>) -> Result<Conversation> {
     let ws = workspace.map(|w| paths::check_workspace(&w)).transpose().map_err(AppError::Msg)?;
-    state.store.create_conversation("Nouvelle conversation", ws.map(|w| w.to_string_lossy().into_owned()).as_deref())
+    state.store.create_conversation(tr!("Nouvelle conversation", "New conversation"), ws.map(|w| w.to_string_lossy().into_owned()).as_deref())
 }
 
 #[tauri::command]
 pub async fn rename_conversation(state: App<'_>, id: String, title: String) -> Result<()> {
     let title = title.trim();
     if title.is_empty() {
-        return Err(AppError::msg("Le titre est vide."));
+        return Err(AppError::msg(tr!("Le titre est vide.", "The title is empty.")));
     }
     state.store.rename_conversation(&id, title)
 }
@@ -183,7 +191,7 @@ pub async fn rename_conversation(state: App<'_>, id: String, title: String) -> R
 #[tauri::command]
 pub async fn delete_conversation(state: App<'_>, id: String) -> Result<()> {
     if state.agent.is_running(&id) {
-        return Err(AppError::msg("Arrêtez d'abord la tâche en cours."));
+        return Err(AppError::msg(tr!("Arrêtez d'abord la tâche en cours.", "Stop the running task first.")));
     }
     state.store.delete_conversation(&id)
 }
@@ -192,7 +200,7 @@ pub async fn delete_conversation(state: App<'_>, id: String) -> Result<()> {
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle) -> Result<Option<String>> {
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog().file().set_title("Choisir le dossier de travail").pick_folder(move |p| {
+    app.dialog().file().set_title(tr!("Choisir le dossier de travail", "Choose the working folder")).pick_folder(move |p| {
         let _ = tx.send(p);
     });
     let Some(picked) = rx.await.ok().flatten() else { return Ok(None) };
@@ -204,7 +212,7 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>> {
 #[tauri::command]
 pub async fn set_workspace(state: App<'_>, id: String, path: Option<String>) -> Result<Option<String>> {
     if state.agent.is_running(&id) {
-        return Err(AppError::msg("Le dossier ne peut pas changer pendant une tâche."));
+        return Err(AppError::msg(tr!("Le dossier ne peut pas changer pendant une tâche.", "The folder cannot change during a task.")));
     }
     let path = path.map(|p| paths::check_workspace(&p)).transpose().map_err(AppError::Msg)?;
     let path = path.map(|p| p.to_string_lossy().into_owned());
@@ -255,9 +263,9 @@ pub async fn list_actions(state: App<'_>) -> Result<Vec<ActionRow>> {
 /// Ouvre un lien dans le navigateur par défaut.
 #[tauri::command]
 pub async fn open_link(app: AppHandle, url: String) -> Result<()> {
-    let parsed = url::Url::parse(&url).map_err(|_| AppError::msg("Lien invalide"))?;
+    let parsed = url::Url::parse(&url).map_err(|_| AppError::msg(tr!("Lien invalide", "Invalid link")))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(AppError::msg("Seuls les liens web peuvent être ouverts."));
+        return Err(AppError::msg(tr!("Seuls les liens web peuvent être ouverts.", "Only web links can be opened.")));
     }
     app.opener().open_url(parsed.as_str(), None::<&str>).map_err(|e| AppError::msg(e.to_string()))
 }
@@ -318,7 +326,7 @@ pub async fn agent_history(state: App<'_>, id: Option<String>) -> Result<AgentHi
 
 #[tauri::command]
 pub async fn add_team_memory(state: App<'_>, agent_id: Option<String>, content: String) -> Result<TeamMemory> {
-    state.store.add_team_memory(agent_id.as_deref(), "l'utilisateur", None, &content)
+    state.store.add_team_memory(agent_id.as_deref(), tr!("l'utilisateur", "the user"), None, &content)
 }
 
 #[tauri::command]
@@ -380,7 +388,7 @@ pub async fn stop_everything(state: App<'_>) -> Result<usize> {
 #[tauri::command]
 pub async fn delete_mission(state: App<'_>, id: String) -> Result<()> {
     if state.team.is_running(&id) {
-        return Err(AppError::msg("Arrêtez d'abord la mission."));
+        return Err(AppError::msg(tr!("Arrêtez d'abord la mission.", "Stop the mission first.")));
     }
     state.store.delete_mission(&id)
 }

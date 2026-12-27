@@ -5,6 +5,7 @@ import {
 import { useState } from "react";
 import type { Action } from "../services/types";
 import { duration } from "./ui";
+import { tr } from "../services/i18n";
 
 const icons: Record<string, LucideIcon> = {
   update_plan: ListTodo, set_workspace: Folder, list_dir: Folder, read_file: FileText, search_files: Search, write_file: FilePen,
@@ -13,15 +14,15 @@ const icons: Record<string, LucideIcon> = {
 };
 
 const states = {
-  running: { icon: LoaderCircle, text: "en cours", tone: "text-accent animate-spin" },
-  ok: { icon: Check, text: "réussie", tone: "text-ok" },
-  error: { icon: X, text: "échouée", tone: "text-danger" },
-  denied: { icon: Ban, text: "refusée", tone: "text-warn" },
-  cancelled: { icon: CircleSlash, text: "arrêtée", tone: "text-muted" },
+  running: { icon: LoaderCircle, text: tr("en cours", "running"), tone: "text-accent animate-spin" },
+  ok: { icon: Check, text: tr("réussie", "succeeded"), tone: "text-ok" },
+  error: { icon: X, text: tr("échouée", "failed"), tone: "text-danger" },
+  denied: { icon: Ban, text: tr("refusée", "refused"), tone: "text-warn" },
+  cancelled: { icon: CircleSlash, text: tr("arrêtée", "stopped"), tone: "text-muted" },
 };
 
 const decisions = {
-  auto: "sans confirmation", approved: "autorisée", approved_task: "autorisée pour la tâche", denied: "refusée", blocked: "bloquée par MOCHI",
+  auto: tr("sans confirmation", "without confirmation"), approved: tr("autorisée", "approved"), approved_task: tr("autorisée pour la tâche", "approved for the task"), denied: tr("refusée", "refused"), blocked: tr("bloquée par MOCHI", "blocked by MOCHI"),
 };
 
 export function ActionItem({ action, live }: { action: Action; live?: string }) {
@@ -48,7 +49,7 @@ export function ActionItem({ action, live }: { action: Action; live?: string }) 
       {open && (
         <div className="mb-2 ml-8 mt-1 space-y-2">
           <p className="text-[12.5px] text-muted">
-            Outil <span className="font-mono">{action.tool}</span>, {decisions[action.decision]}, {state.text}.
+            {tr("Outil", "Tool")} <span className="font-mono">{action.tool}</span>, {decisions[action.decision]}, {state.text}.
           </p>
           <pre className={code}>{JSON.stringify(action.input, null, 2)}</pre>
           {output && <pre className={code}>{output}</pre>}

@@ -45,8 +45,8 @@ it("résume les effets par fichier", () => {
     action({ status: "denied" }),
   ]);
   expect(r.files).toEqual([
-    { path: "a", state: "créé", added: 0, removed: 0 },
-    { path: "b", state: "modifié", added: 2, removed: 2 },
+    { path: "a", state: "created", added: 0, removed: 0 },
+    { path: "b", state: "modified", added: 2, removed: 2 },
   ]);
   expect([r.other.length, r.failed, r.denied]).toEqual([1, 1, 1]);
 });

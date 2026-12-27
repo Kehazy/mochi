@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 /// Résout `raw` dans `root` et garantit que le résultat y reste, liens symboliques compris.
 pub fn resolve(root: &Path, raw: &str) -> Result<PathBuf, String> {
     let raw = raw.trim();
-    let outside = || format!("« {raw} » est en dehors du dossier de travail. Accès refusé.");
+    let outside = || trf!("« {raw} » est en dehors du dossier de travail. Accès refusé.", "\"{raw}\" is outside the working folder. Access denied.");
     let given = Path::new(if raw.is_empty() { "." } else { raw });
 
     // Contrôle purement textuel d'abord : toucher un chemin réseau (\\serveur\...) suffirait
@@ -22,7 +22,7 @@ pub fn resolve(root: &Path, raw: &str) -> Result<PathBuf, String> {
             Component::Normal(name) => {
                 let name = name.to_string_lossy();
                 if !valid_name(&name) {
-                    return Err(format!("Nom de fichier non autorisé : « {name} »."));
+                    return Err(trf!("Nom de fichier non autorisé : « {name} ».", "File name not allowed: \"{name}\"."));
                 }
                 target.push(&*name);
             }
@@ -36,14 +36,14 @@ pub fn resolve(root: &Path, raw: &str) -> Result<PathBuf, String> {
     }
 
     // Puis contrôle réel : l'ancêtre existant le plus proche ne doit pas sortir par un lien.
-    let real_root = dunce::canonicalize(root).map_err(|e| format!("Dossier de travail inaccessible : {e}"))?;
+    let real_root = dunce::canonicalize(root).map_err(|e| trf!("Dossier de travail inaccessible : {e}", "Working folder inaccessible: {e}"))?;
     let mut existing = target.as_path();
     let mut rest = vec![];
     while std::fs::symlink_metadata(existing).is_err() {
         rest.push(existing.file_name().ok_or_else(outside)?.to_os_string());
         existing = existing.parent().ok_or_else(outside)?;
     }
-    let mut real = dunce::canonicalize(existing).map_err(|e| format!("Chemin inaccessible : {e}"))?;
+    let mut real = dunce::canonicalize(existing).map_err(|e| trf!("Chemin inaccessible : {e}", "Path inaccessible: {e}"))?;
     if !real.starts_with(&real_root) {
         return Err(outside());
     }
@@ -105,15 +105,15 @@ pub fn is_git_internal(root: &Path, path: &Path) -> bool {
 pub fn check_workspace(raw: &str) -> Result<PathBuf, String> {
     let raw = raw.trim().trim_matches('"');
     if raw.starts_with("\\\\") || raw.starts_with("//") {
-        return Err("Les dossiers réseau ne sont pas pris en charge.".into());
+        return Err(tr!("Les dossiers réseau ne sont pas pris en charge.", "Network folders are not supported.").into());
     }
     let path = Path::new(raw);
     if !path.is_absolute() {
-        return Err("Donnez le chemin complet du dossier.".into());
+        return Err(tr!("Donnez le chemin complet du dossier.", "Give the full path of the folder.").into());
     }
-    let real = dunce::canonicalize(path).map_err(|_| format!("Dossier introuvable : {raw}"))?;
+    let real = dunce::canonicalize(path).map_err(|_| trf!("Dossier introuvable : {raw}", "Folder not found: {raw}"))?;
     if !real.is_dir() {
-        return Err(format!("Ce n'est pas un dossier : {raw}"));
+        return Err(trf!("Ce n'est pas un dossier : {raw}", "Not a folder: {raw}"));
     }
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
     let protected = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
@@ -121,7 +121,7 @@ pub fn check_workspace(raw: &str) -> Result<PathBuf, String> {
         .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
         .any(|p| strip_prefix_ci(&real, &p).is_some());
     if real.parent().is_none() || protected || home.is_some_and(|h| h == real) {
-        return Err("Ce dossier est trop large ou réservé au système. Choisissez un dossier de projet.".into());
+        return Err(tr!("Ce dossier est trop large ou réservé au système. Choisissez un dossier de projet.", "This folder is too broad or reserved for the system. Choose a project folder.").into());
     }
     Ok(real)
 }

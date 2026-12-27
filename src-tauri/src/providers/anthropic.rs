@@ -163,7 +163,7 @@ impl Accumulator {
 
     fn finish(mut self) -> Result<Completion, ProviderError> {
         if !self.finished {
-            return Err(ProviderError::Stream("le flux s'est arrêté avant la fin".into()));
+            return Err(ProviderError::Stream(tr!("le flux s'est arrêté avant la fin", "the stream stopped before the end").into()));
         }
         let blocks = std::mem::take(&mut self.blocks)
             .into_iter()
@@ -210,7 +210,7 @@ impl Provider for Anthropic {
         let mut acc = Accumulator::default();
         sse::for_each_event(resp, |data| match serde_json::from_str::<Value>(data) {
             Ok(v) => acc.event(&v, on_delta),
-            Err(_) => Err(ProviderError::Stream("évènement illisible".into())),
+            Err(_) => Err(ProviderError::Stream(tr!("évènement illisible", "unreadable event").into())),
         })
         .await?;
         acc.finish()

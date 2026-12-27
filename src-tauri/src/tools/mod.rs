@@ -42,8 +42,8 @@ pub struct ToolCtx {
 impl ToolCtx {
     pub fn root(&self) -> Result<&Path, String> {
         self.workspace.as_deref().ok_or_else(|| {
-            "Aucun dossier de travail. Propose `set_workspace` si l'utilisateur a donné un chemin, \
-             sinon demande-lui de choisir un dossier."
+            tr!("Aucun dossier de travail. Propose `set_workspace` si l'utilisateur a donné un chemin, \
+             sinon demande-lui de choisir un dossier.", "No working folder. Propose `set_workspace` if the user gave a path, otherwise ask them to choose a folder.")
                 .to_string()
         })
     }
@@ -138,15 +138,15 @@ pub fn plugins() -> Vec<Plugin> {
     vec![
         Plugin {
             id: "core",
-            name: "Planification",
-            description: "Tient le plan de la tâche et le dossier de travail.",
+            name: tr!("Planification", "Planning"),
+            description: tr!("Tient le plan de la tâche et le dossier de travail.", "Keeps the task plan and the working folder."),
             core: true,
             tools: vec![Arc::new(plan::UpdatePlan), Arc::new(plan::SetWorkspace)],
         },
         Plugin {
             id: "files",
-            name: "Fichiers",
-            description: "Lit, cherche, écrit, modifie, déplace et met à la corbeille, dans le dossier de travail uniquement.",
+            name: tr!("Fichiers", "Files"),
+            description: tr!("Lit, cherche, écrit, modifie, déplace et met à la corbeille, dans le dossier de travail uniquement.", "Reads, searches, writes, edits, moves and recycles files, in the working folder only."),
             core: false,
             tools: vec![
                 Arc::new(files::ListDir),
@@ -160,36 +160,36 @@ pub fn plugins() -> Vec<Plugin> {
         },
         Plugin {
             id: "project",
-            name: "Projets",
-            description: "Analyse la structure d'un projet, crée un squelette et suit une liste de tâches.",
+            name: tr!("Projets", "Projects"),
+            description: tr!("Analyse la structure d'un projet, crée un squelette et suit une liste de tâches.", "Analyzes a project's structure, creates a skeleton and tracks a task list."),
             core: false,
             tools: vec![Arc::new(project::AnalyzeProject), Arc::new(project::CreateProject), Arc::new(project::ProjectTasks)],
         },
         Plugin {
             id: "commands",
-            name: "Commandes et diagnostics",
-            description: "Exécute des commandes PowerShell confirmées et relève les erreurs de compilation, de lint et de test.",
+            name: tr!("Commandes et diagnostics", "Commands and diagnostics"),
+            description: tr!("Exécute des commandes PowerShell confirmées et relève les erreurs de compilation, de lint et de test.", "Runs confirmed PowerShell commands and picks out build, lint and test errors."),
             core: false,
             tools: vec![Arc::new(commands::RunCommand), Arc::new(commands::Diagnose)],
         },
         Plugin {
             id: "web",
             name: "Web",
-            description: "Cherche sur le web et lit des pages publiques.",
+            description: tr!("Cherche sur le web et lit des pages publiques.", "Searches the web and reads public pages."),
             core: false,
             tools: vec![Arc::new(web::WebSearch), Arc::new(web::FetchUrl)],
         },
         Plugin {
             id: "api",
-            name: "API externes",
-            description: "Appelle vos connecteurs et d'autres API HTTP. Les secrets restent invisibles pour le modèle.",
+            name: tr!("API externes", "External APIs"),
+            description: tr!("Appelle vos connecteurs et d'autres API HTTP. Les secrets restent invisibles pour le modèle.", "Calls your connectors and other HTTP APIs. Secrets stay invisible to the model."),
             core: false,
             tools: vec![Arc::new(web::HttpRequest)],
         },
         Plugin {
             id: "memory",
-            name: "Mémoire",
-            description: "Retient des préférences et retrouve d'anciens échanges.",
+            name: tr!("Mémoire", "Memory"),
+            description: tr!("Retient des préférences et retrouve d'anciens échanges.", "Remembers preferences and finds earlier exchanges."),
             core: false,
             tools: vec![Arc::new(memory::Remember), Arc::new(memory::Recall), Arc::new(memory::Forget)],
         },
@@ -227,7 +227,7 @@ pub struct TeamTools {
 pub fn validate(schema: &Value, input: &Value) -> Result<(), String> {
     if let Some(raw) = input.get(crate::providers::INVALID_ARGS) {
         let raw: String = raw.as_str().unwrap_or("").chars().take(200).collect();
-        return Err(format!("Arguments illisibles, ce n'est pas un objet JSON complet : {raw}"));
+        return Err(trf!("Arguments illisibles, ce n'est pas un objet JSON complet : {raw}", "Unreadable arguments, this is not a complete JSON object: {raw}"));
     }
     check("arguments", schema, input)
 }
@@ -243,16 +243,16 @@ fn check(at: &str, schema: &Value, v: &Value) -> Result<(), String> {
         _ => true,
     };
     if !ok {
-        return Err(format!("`{at}` doit être de type {kind}."));
+        return Err(trf!("`{at}` doit être de type {kind}.", "`{at}` must be of type {kind}."));
     }
     if let Some(allowed) = schema["enum"].as_array() {
         if !allowed.contains(v) {
-            return Err(format!("`{at}` doit valoir l'une de ces valeurs : {}", Value::Array(allowed.clone())));
+            return Err(trf!("`{at}` doit valoir l'une de ces valeurs : {}", "`{at}` must be one of these values: {}", Value::Array(allowed.clone())));
         }
     }
     for key in schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
         if v.get(key).is_none_or(Value::is_null) {
-            return Err(format!("Il manque `{key}`."));
+            return Err(trf!("Il manque `{key}`.", "`{key}` is missing."));
         }
     }
     if let (Some(props), Some(obj)) = (schema["properties"].as_object(), v.as_object()) {
@@ -292,7 +292,7 @@ pub fn truncate_middle(text: &str, max: usize) -> String {
     let (head, tail) = (max * 2 / 3, max / 3);
     let start: String = text.chars().take(head).collect();
     let end: String = text.chars().skip(n - tail).collect();
-    format!("{start}\n\n[… {} caractères omis …]\n\n{end}", n - head - tail)
+    trf!("{start}\n\n[… {} caractères omis …]\n\n{end}", "{start}\n\n[… {} characters omitted …]\n\n{end}", n - head - tail)
 }
 
 #[cfg(test)]

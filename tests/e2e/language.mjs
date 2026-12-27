@@ -1,0 +1,86 @@
+// Passe la vraie application en anglais, parcourt les écrans et cherche tout texte resté en français.
+// Usage : node tests/e2e/language.mjs <chemin de mochi.exe> <dossier des captures>
+import fs from "node:fs";
+import path from "node:path";
+import { launch } from "./harness.mjs";
+
+const [exe, shots] = process.argv.slice(2);
+let script = [];
+const app = await launch(exe, shots, () => script.shift());
+const { tmp, run, until, has, click, key, type, shot, equal, problems } = app;
+const project = path.join(tmp, "project");
+fs.mkdirSync(project);
+
+/** Textes et libellés visibles à l'écran qui ressemblent à du français. */
+const french = () => run(`(() => {
+  const out = [document.body.innerText];
+  for (const e of document.querySelectorAll("*")) for (const a of ["aria-label", "title", "placeholder"]) if (e.getAttribute(a)) out.push(e.getAttribute(a));
+  const re = /[àâçéèêëîïôùûœÀÂÇÉÈÊ«»]|(^|[^\\p{L}])(le|les|des|une|dans|avec|pour|du|aucun|sur|par)(?=$|[^\\p{L}])/iu;
+  return out.join("\\n").split("\\n").filter((l) => re.test(l.replace("Français", "").replace("Langue / Language", ""))).join(" | ");
+})()`);
+const check = async (name) => {
+  await shot(`en-${name}`);
+  equal(await french(), "", `aucun français : ${name}`);
+};
+const choose = (value) => run(`(() => { const s = document.querySelector('select[aria-label="Langue / Language"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "${value}"); s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+
+try {
+  await has("Que faut-il faire ?");
+  await app.configure();
+  await click("Général");
+  await choose("en");
+  await until("interface en anglais", `document.documentElement.lang === "en"`);
+  await has("Steps per task");
+  await check("general");
+  for (const [tab, text] of [["AI models", "Reasoning effort"], ["Plugins", "Commands and diagnostics"], ["API connectors", "No connectors."], ["Memory", "No memories."]]) {
+    await click(tab);
+    await has(text);
+    await check(tab.toLowerCase().replace(" ", "-"));
+  }
+  await click("Action log");
+  await has("No actions yet.");
+  await check("journal");
+
+  await click("Team");
+  await has("Software development");
+  await check("team");
+  await click("Create an agent");
+  await has("System instructions");
+  await check("agent");
+  await click("Close");
+
+  await click("New conversation");
+  await has("What needs doing?");
+  await check("welcome");
+  script = [
+    { calls: [["update_plan", { objective: "Demo", steps: [{ title: "Open the project", status: "in_progress" }] }], ["set_workspace", { path: project }]] },
+    { calls: [["run_command", { command: "Write-Output hello" }]] },
+    { text: "Finished." },
+    { text: "Finished." },
+  ];
+  await type("Message for MOCHI", `Work in ${project}`);
+  await key("Enter", 13);
+  await has("MOCHI will be able to read the files in this folder.");
+  await click("Allow");
+  await has("Write-Output hello");
+  await check("approval");
+  await click("Allow");
+  await has("Finished.");
+  await has("Usage");
+  await check("chat");
+
+  await click("Settings");
+  await click("General");
+  await choose("fr");
+  await until("retour au français", `document.documentElement.lang === "fr"`);
+  await has("Étapes par tâche");
+  await click("Équipe");
+  await has("Développement logiciel");
+  console.log("ok  retour au français, agents compris");
+  await app.removeKey();
+  equal(problems.length, 0, "aucune erreur dans la console");
+  await app.close();
+} catch (e) {
+  await app.shot("en-echec").catch(() => {});
+  await app.close(e);
+}

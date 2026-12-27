@@ -2,6 +2,7 @@ import { Check, ChevronDown, LoaderCircle, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../hooks/useApp";
 import { api } from "../services/api";
+import { tr } from "../services/i18n";
 
 interface Props {
   provider: string;
@@ -36,7 +37,7 @@ export function ModelPicker({ provider, up, className = "", value, onChoose }: P
         (m) => alive && setModels(m),
         (e) => alive && setFailure(String(e)),
       );
-    } else setFailure(`Ajoutez une clé ${info.name} pour voir ses modèles.`);
+    } else setFailure(tr(`Ajoutez une clé ${info.name} pour voir ses modèles.`, `Add a key for ${info.name} to see its models.`));
     const close = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
     window.addEventListener("pointerdown", close);
     return () => {
@@ -63,7 +64,7 @@ export function ModelPicker({ provider, up, className = "", value, onChoose }: P
         onClick={() => setOpen(!open)}
         className="flex h-8 w-full items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted transition hover:bg-raised hover:text-ink"
       >
-        <span className="min-w-0 truncate">{current || "Choisir un modèle"}</span>
+        <span className="min-w-0 truncate">{current || tr("Choisir un modèle", "Choose a model")}</span>
         <ChevronDown size={14} className="shrink-0" />
       </button>
       {open && (
@@ -81,15 +82,15 @@ export function ModelPicker({ provider, up, className = "", value, onChoose }: P
                   else if (query.trim()) choose(query.trim());
                 }
               }}
-              placeholder={`Modèles ${info.name}`}
-              aria-label="Chercher un modèle"
+              placeholder={tr(`Modèles ${info.name}`, `${info.name} models`)}
+              aria-label={tr("Chercher un modèle", "Search for a model")}
               className="h-10 min-w-0 flex-1 bg-transparent focus:outline-none"
             />
           </div>
           <div role="listbox" className="max-h-72 overflow-y-auto p-1.5">
             {!models && !failure && (
               <p className="flex items-center gap-2 px-2.5 py-2 text-muted">
-                <LoaderCircle size={14} className="animate-spin" /> Chargement
+                <LoaderCircle size={14} className="animate-spin" /> {tr("Chargement", "Loading")}
               </p>
             )}
             {failure && <p className="selectable px-2.5 py-2 text-[13px] text-danger">{failure}</p>}
@@ -111,10 +112,10 @@ export function ModelPicker({ provider, up, className = "", value, onChoose }: P
             ))}
             {q && !exact && (
               <button type="button" onClick={() => choose(query.trim())} className="w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] text-muted hover:bg-line/60">
-                Utiliser l'identifiant « {query.trim()} »
+                {tr(`Utiliser l'identifiant « ${query.trim()} »`, `Use the identifier "${query.trim()}"`)}
               </button>
             )}
-            {models && !found.length && !q && <p className="px-2.5 py-2 text-[13px] text-muted">Aucun modèle disponible.</p>}
+            {models && !found.length && !q && <p className="px-2.5 py-2 text-[13px] text-muted">{tr("Aucun modèle disponible.", "No models available.")}</p>}
           </div>
         </div>
       )}

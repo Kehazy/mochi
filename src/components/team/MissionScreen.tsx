@@ -14,15 +14,16 @@ import { moodFor, StatusLine, taskText } from "./AgentCard";
 import { Feed } from "./Feed";
 import { Workflow } from "./Workflow";
 import { Workspace } from "./Workspace";
+import { locale, tr } from "../../services/i18n";
 
 export const missionText: Record<Mission["status"], string> = {
-  running: "En cours", completed: "Terminée", failed: "Échouée", cancelled: "Arrêtée", limit: "Limite atteinte", interrupted: "Interrompue",
+  running: tr("En cours", "Running"), completed: tr("Terminée", "Completed"), failed: tr("Échouée", "Failed"), cancelled: tr("Arrêtée", "Stopped"), limit: tr("Limite atteinte", "Limit reached"), interrupted: tr("Interrompue", "Interrupted"),
 };
 export const missionTone = (s: Mission["status"]) =>
   s === "completed" ? "text-ok" : s === "failed" || s === "limit" ? "text-danger" : s === "running" ? "text-accent" : "text-muted";
 
-const tabs = { feed: "Échanges", workflow: "Workflow", workspace: "Espace partagé", actions: "Actions" };
-const compact = (n: number) => n.toLocaleString("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
+const tabs = { feed: tr("Échanges", "Messages"), workflow: "Workflow", workspace: tr("Espace partagé", "Shared space"), actions: "Actions" };
+const compact = (n: number) => n.toLocaleString(locale(), { notation: "compact", maximumFractionDigits: 1 });
 
 function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> }) {
   const { mission, tasks } = s;
@@ -38,14 +39,14 @@ function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> })
   return (
     <aside aria-label="Mission" className="h-full space-y-7 overflow-y-auto px-5 py-5">
       <section>
-        <h2 className="mb-1.5 font-semibold">Objectif</h2>
+        <h2 className="mb-1.5 font-semibold">{tr("Objectif", "Objective")}</h2>
         <p className="selectable line-clamp-[8] whitespace-pre-wrap break-words text-[13.5px] text-muted" title={mission.objective}>{mission.objective}</p>
-        {mission.workspace && <p className="mt-2 truncate text-[13px]" title={mission.workspace}>Dossier {folderName(mission.workspace)}</p>}
+        {mission.workspace && <p className="mt-2 truncate text-[13px]" title={mission.workspace}>{tr("Dossier", "Folder")} {folderName(mission.workspace)}</p>}
       </section>
       <section className="space-y-3 text-[13px]">
         <div>
           <div className="flex justify-between gap-3">
-            <span className="text-muted">Jetons</span>
+            <span className="text-muted">{tr("Jetons", "Tokens")}</span>
             <span className="tabular-nums">{compact(used)} sur {compact(mission.limits.max_tokens)}</span>
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
@@ -53,13 +54,13 @@ function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> })
           </div>
         </div>
         <div className="flex justify-between">
-          <span className="text-muted">Durée</span>
+          <span className="text-muted">{tr("Durée", "Duration")}</span>
           <span className="tabular-nums">{duration(Math.max(1000, Math.round(elapsed / 1000) * 1000)).replace(",0", "")}</span>
         </div>
       </section>
       <section>
         <h2 className="mb-2.5 flex items-baseline justify-between font-semibold">
-          Tâches <span className="text-[13px] font-normal tabular-nums text-muted">{tasks.filter((t) => t.status === "done").length} sur {tasks.length}</span>
+          {tr("Tâches", "Tasks")} <span className="text-[13px] font-normal tabular-nums text-muted">{tasks.filter((t) => t.status === "done").length} {tr("sur", "of")} {tasks.length}</span>
         </h2>
         <ul className="space-y-2.5">
           {tasks.map((t) => {
@@ -73,7 +74,7 @@ function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> })
                       <span className={`block text-[13.5px] ${t.status === "cancelled" ? "text-muted line-through" : ""}`}>{t.title}</span>
                       <span className="block text-xs text-muted">
                         {a?.name}, <span className={t.status === "failed" ? "text-danger" : t.status === "done" ? "text-ok" : ""}>{taskText[t.status]}</span>
-                        {t.attempts > 1 && `, ${t.attempts} tentatives`}
+                        {t.attempts > 1 && tr(`, ${t.attempts} tentatives`, `, ${t.attempts} attempts`)}
                       </span>
                     </span>
                   </summary>
@@ -85,7 +86,7 @@ function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> })
               </li>
             );
           })}
-          {!tasks.length && <li className="text-[13px] text-muted">Aucune tâche.</li>}
+          {!tasks.length && <li className="text-[13px] text-muted">{tr("Aucune tâche.", "No tasks.")}</li>}
         </ul>
       </section>
     </aside>
@@ -104,16 +105,16 @@ export function MissionScreen({ s }: { s: MissionState }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center gap-3 border-b border-line py-3 pl-3 pr-5">
-        <IconButton label="Retour à l'équipe" onClick={close}><ArrowLeft size={18} /></IconButton>
+        <IconButton label={tr("Retour à l'équipe", "Back to the team")} onClick={close}><ArrowLeft size={18} /></IconButton>
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-semibold">{mission.title}</h1>
           <p className={`text-[13px] ${missionTone(mission.status)}`}>{missionText[mission.status]}</p>
         </div>
         {s.running ? (
-          <Button tone="danger" onClick={() => void attempt(() => api.stopMission(mission.id))}><OctagonX size={16} /> Arrêter la mission</Button>
+          <Button tone="danger" onClick={() => void attempt(() => api.stopMission(mission.id))}><OctagonX size={16} /> {tr("Arrêter la mission", "Stop mission")}</Button>
         ) : ask ? (
           <>
-            <span className="text-[13px]">Supprimer la mission et son historique ?</span>
+            <span className="text-[13px]">{tr("Supprimer la mission et son historique ?", "Delete the mission and its history?")}</span>
             <Button
               tone="danger"
               onClick={() =>
@@ -124,12 +125,12 @@ export function MissionScreen({ s }: { s: MissionState }) {
                 })
               }
             >
-              Supprimer
+              {tr("Supprimer", "Delete")}
             </Button>
-            <Button onClick={() => setAsk(false)}>Garder</Button>
+            <Button onClick={() => setAsk(false)}>{tr("Garder", "Keep")}</Button>
           </>
         ) : (
-          <IconButton label="Supprimer la mission" onClick={() => setAsk(true)}><Trash2 size={16} /></IconButton>
+          <IconButton label={tr("Supprimer la mission", "Delete mission")} onClick={() => setAsk(true)}><Trash2 size={16} /></IconButton>
         )}
       </header>
 
@@ -151,8 +152,8 @@ export function MissionScreen({ s }: { s: MissionState }) {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           {!s.running && mission.result && (
-            <section aria-label="Résultat" className="max-h-[45%] shrink-0 overflow-y-auto border-b border-line bg-panel px-6 py-5">
-              <h2 className="mb-2 font-semibold">Résultat</h2>
+            <section aria-label={tr("Résultat", "Result")} className="max-h-[45%] shrink-0 overflow-y-auto border-b border-line bg-panel px-6 py-5">
+              <h2 className="mb-2 font-semibold">{tr("Résultat", "Result")}</h2>
               <div className="max-w-3xl"><Markdown text={mission.result} /></div>
             </section>
           )}
@@ -178,7 +179,7 @@ export function MissionScreen({ s }: { s: MissionState }) {
                     </div>
                   );
                 })}
-                {!s.actions.length && <p className="text-muted">Aucune action.</p>}
+                {!s.actions.length && <p className="text-muted">{tr("Aucune action.", "No actions.")}</p>}
               </div>
             )}
           </div>

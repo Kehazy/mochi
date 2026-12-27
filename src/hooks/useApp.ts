@@ -74,6 +74,12 @@ export const useApp = create<AppState>((set, get) => {
   };
 
   const applyBoot = (boot: Bootstrap) => {
+    if (get().boot && boot.language !== document.documentElement.lang) {
+      // Les textes sont fixés au chargement : on recharge la page, là où l'utilisateur se trouvait.
+      sessionStorage.setItem("reopen", get().tab);
+      location.reload();
+      return;
+    }
     document.documentElement.dataset.theme = boot.settings.theme;
     set({ boot });
   };
@@ -108,6 +114,9 @@ export const useApp = create<AppState>((set, get) => {
       try {
         await api.onEvent(receive);
         applyBoot(await api.bootstrap());
+        const tab = sessionStorage.getItem("reopen") as SettingsTab | null;
+        sessionStorage.removeItem("reopen");
+        if (tab) set({ view: "settings", tab });
         await get().refresh();
       } catch (e) {
         set({ fatal: String(e) });

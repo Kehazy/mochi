@@ -3,6 +3,7 @@ import { layers, links, type MissionState } from "../../services/mission";
 import type { Profile, Task } from "../../services/types";
 import { Mochi } from "../Mochi";
 import { moodFor, taskText } from "./AgentCard";
+import { tr } from "../../services/i18n";
 
 const W = 190, H = 84, GX = 40, GY = 18;
 
@@ -66,7 +67,7 @@ function Network({ s }: { s: MissionState }) {
   const last = s.messages.at(-1);
   const name = (id: string) => members.find((m) => m.id === id)?.name;
   return (
-    <svg viewBox="0 0 620 350" className="w-full max-w-2xl" role="img" aria-label={`Échanges : ${pairs.map((p) => `${name(p.a)} et ${name(p.b)}, ${p.n}`).join(" ; ") || "aucun"}`}>
+    <svg viewBox="0 0 620 350" className="w-full max-w-2xl" role="img" aria-label={`${tr("Échanges :", "Messages:")} ${pairs.map((p) => `${name(p.a)} ${tr("et", "and")} ${name(p.b)}, ${p.n}`).join(" ; ") || tr("aucun", "none")}`}>
       {pairs.map(({ a, b, n }) => {
         const p = at.get(a)!, q = at.get(b)!;
         const fresh = s.running && last && [last.sender, last.recipient].sort().join() === `${a},${b}`;
@@ -101,11 +102,11 @@ export function Workflow({ s }: { s: MissionState }) {
   return (
     <div className="space-y-10 px-6 py-6">
       <section>
-        <h2 className="mb-4 font-semibold">Tâches et dépendances</h2>
-        {s.tasks.length ? <Graph s={s} agents={agents} /> : <p className="text-muted">{s.running ? "Le Manager prépare la répartition du travail." : "Aucune tâche n'a été créée."}</p>}
+        <h2 className="mb-4 font-semibold">{tr("Tâches et dépendances", "Tasks and dependencies")}</h2>
+        {s.tasks.length ? <Graph s={s} agents={agents} /> : <p className="text-muted">{s.running ? tr("Le Manager prépare la répartition du travail.", "The Manager is planning how to distribute the work.") : tr("Aucune tâche n'a été créée.", "No tasks were created.")}</p>}
       </section>
       <section>
-        <h2 className="mb-2 font-semibold">Échanges entre agents</h2>
+        <h2 className="mb-2 font-semibold">{tr("Échanges entre agents", "Messages between agents")}</h2>
         <Network s={s} />
       </section>
     </div>

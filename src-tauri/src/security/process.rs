@@ -38,21 +38,21 @@ const ENV_ALLOWED: &[&str] = &[
 pub fn blocked_reason(command: &str) -> Option<&'static str> {
     use regex::Regex;
     use std::sync::LazyLock;
-    static RULES: LazyLock<Vec<(Regex, &'static str)>> = LazyLock::new(|| {
+    static RULES: LazyLock<Vec<(Regex, (&'static str, &'static str))>> = LazyLock::new(|| {
         [
-            (r"(?i)(^|[\s;&|(])(format(\.com)?\s+[a-z]:|format-volume|clear-disk|initialize-disk|diskpart)", "formatage ou partitionnement d'un disque"),
-            (r"(?i)(vssadmin|wmic)\b.*\b(delete|shadowcopy)|wbadmin\s+delete|bcdedit", "sauvegardes ou démarrage du système"),
-            (r"(?i)\s-e(nc|ncodedcommand|c)?\s+[A-Za-z0-9+/=]{16,}", "commande encodée, impossible à vérifier"),
-            (r"(?i)(set|add)-mppreference|set-executionpolicy|netsh\s+(adv)?firewall", "réglages de sécurité de Windows"),
-            (r"(?i)reg(\.exe)?\s+(delete|add)\s+hk(lm|ey_local_machine)", "registre du système"),
-            (r"(?i)cmdkey|vaultcmd|\bmimikatz\b|sekurlsa", "coffre d'identifiants"),
-            (r"(?i)(remove-item|rm|rd|rmdir|del|erase)\b[^;|&]*\s['\x22]?([a-z]:[\\/]?|~[\\/]?|\$home|\$env:(userprofile|systemroot|systemdrive)|%userprofile%)['\x22]?(\s|\*|$)", "suppression d'un disque ou du dossier personnel"),
+            (r"(?i)(^|[\s;&|(])(format(\.com)?\s+[a-z]:|format-volume|clear-disk|initialize-disk|diskpart)", ("formatage ou partitionnement d'un disque", "formatting or partitioning a disk")),
+            (r"(?i)(vssadmin|wmic)\b.*\b(delete|shadowcopy)|wbadmin\s+delete|bcdedit", ("sauvegardes ou démarrage du système", "backups or system startup")),
+            (r"(?i)\s-e(nc|ncodedcommand|c)?\s+[A-Za-z0-9+/=]{16,}", ("commande encodée, impossible à vérifier", "encoded command, impossible to check")),
+            (r"(?i)(set|add)-mppreference|set-executionpolicy|netsh\s+(adv)?firewall", ("réglages de sécurité de Windows", "Windows security settings")),
+            (r"(?i)reg(\.exe)?\s+(delete|add)\s+hk(lm|ey_local_machine)", ("registre du système", "system registry")),
+            (r"(?i)cmdkey|vaultcmd|\bmimikatz\b|sekurlsa", ("coffre d'identifiants", "credential vault")),
+            (r"(?i)(remove-item|rm|rd|rmdir|del|erase)\b[^;|&]*\s['\x22]?([a-z]:[\\/]?|~[\\/]?|\$home|\$env:(userprofile|systemroot|systemdrive)|%userprofile%)['\x22]?(\s|\*|$)", ("suppression d'un disque ou du dossier personnel", "deleting a drive or the home folder")),
         ]
         .into_iter()
         .map(|(r, why)| (Regex::new(r).unwrap(), why))
         .collect()
     });
-    RULES.iter().find(|(r, _)| r.is_match(command)).map(|(_, why)| *why)
+    RULES.iter().find(|(r, _)| r.is_match(command)).map(|(_, why)| tr!(why.0, why.1))
 }
 
 #[cfg(windows)]
@@ -124,7 +124,7 @@ mod job {
                     return Err(io::Error::last_os_error());
                 }
                 if NtResumeProcess(process) < 0 {
-                    return Err(io::Error::other("processus non démarré"));
+                    return Err(io::Error::other(tr!("processus non démarré", "process not started")));
                 }
                 Ok(job)
             }
@@ -167,13 +167,13 @@ pub async fn run(
         }
     }
     cmd.env("NO_COLOR", "1").env("CI", "true");
-    let mut child = cmd.spawn().map_err(|e| format!("Commande non démarrée : {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| trf!("Commande non démarrée : {e}", "Command not started: {e}"))?;
 
     #[cfg(windows)]
     let mut job = {
-        let handle = child.raw_handle().ok_or("Processus déjà terminé")?;
+        let handle = child.raw_handle().ok_or(tr!("Processus déjà terminé", "Process already finished"))?;
         // En cas d'échec, `kill_on_drop` supprime le processus encore suspendu.
-        Some(job::Job::attach_and_resume(handle.cast()).map_err(|e| format!("Isolation impossible : {e}"))?)
+        Some(job::Job::attach_and_resume(handle.cast()).map_err(|e| trf!("Isolation impossible : {e}", "Isolation failed: {e}"))?)
     };
 
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(64);
@@ -201,7 +201,7 @@ pub async fn run(
             },
             status = child.wait() => break match status {
                 Ok(s) => End::Exited(s.code().unwrap_or(-1)),
-                Err(e) => return Err(format!("Commande perdue : {e}")),
+                Err(e) => return Err(trf!("Commande perdue : {e}", "Command lost: {e}")),
             },
         }
     };

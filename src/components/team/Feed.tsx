@@ -8,8 +8,9 @@ import { Markdown } from "../Markdown";
 import { Mochi } from "../Mochi";
 import { Select } from "../ui";
 import { StatusLine } from "./AgentCard";
+import { locale, tr } from "../../services/i18n";
 
-const kindText: Partial<Record<TeamMessage["kind"], string>> = { help: "demande d'aide", result: "résultat", handoff: "travail confié" };
+const kindText: Partial<Record<TeamMessage["kind"], string>> = { help: tr("demande d'aide", "request for help"), result: tr("résultat", "result"), handoff: tr("travail confié", "work assigned") };
 
 function Long({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -17,7 +18,7 @@ function Long({ text }: { text: string }) {
   return (
     <>
       <div className={long && !open ? "max-h-56 overflow-hidden [mask-image:linear-gradient(#000_70%,transparent)]" : ""}><Markdown text={text} /></div>
-      {long && <button type="button" onClick={() => setOpen(!open)} className="mt-1.5 text-[13px] text-accent hover:underline">{open ? "Réduire" : "Tout afficher"}</button>}
+      {long && <button type="button" onClick={() => setOpen(!open)} className="mt-1.5 text-[13px] text-accent hover:underline">{open ? tr("Réduire", "Show less") : tr("Tout afficher", "Show all")}</button>}
     </>
   );
 }
@@ -37,11 +38,11 @@ function Intervene({ s }: { s: MissionState }) {
         void attempt(() => api.say(s.mission.id, to, value)).then((ok) => ok || setText(value));
       }}
     >
-      <select value={to} onChange={(e) => setTo(e.target.value)} aria-label="Destinataire" className="h-11 cursor-pointer rounded-lg bg-panel px-2 text-[13.5px] text-muted focus:outline-none">
-        {s.mission.members.map((m) => <option key={m.id} value={m.id}>À {m.name}</option>)}
+      <select value={to} onChange={(e) => setTo(e.target.value)} aria-label={tr("Destinataire", "Recipient")} className="h-11 cursor-pointer rounded-lg bg-panel px-2 text-[13.5px] text-muted focus:outline-none">
+        {s.mission.members.map((m) => <option key={m.id} value={m.id}>{tr("À", "To")} {m.name}</option>)}
       </select>
-      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Intervenir dans la mission" aria-label="Message à un agent" className="h-11 min-w-0 flex-1 bg-transparent px-2 placeholder:text-muted/80 focus:outline-none" />
-      <button type="submit" aria-label="Envoyer à l'agent" disabled={!text.trim()} className="mr-1.5 grid size-8 place-items-center rounded-lg bg-accent text-accent-ink transition disabled:bg-raised disabled:text-muted">
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("Intervenir dans la mission", "Step into the mission")} aria-label={tr("Message à un agent", "Message to an agent")} className="h-11 min-w-0 flex-1 bg-transparent px-2 placeholder:text-muted/80 focus:outline-none" />
+      <button type="submit" aria-label={tr("Envoyer à l'agent", "Send to the agent")} disabled={!text.trim()} className="mr-1.5 grid size-8 place-items-center rounded-lg bg-accent text-accent-ink transition disabled:bg-raised disabled:text-muted">
         <SendHorizontal size={15} />
       </button>
     </form>
@@ -51,7 +52,7 @@ function Intervene({ s }: { s: MissionState }) {
 export function Feed({ s }: { s: MissionState }) {
   const members = s.mission.members;
   const agents = useMemo(() => new Map<string, Profile>(members.map((m) => [m.id, m])), [members]);
-  const name = (id: string) => (id === "all" ? "toute l'équipe" : (agents.get(id)?.name ?? id));
+  const name = (id: string) => (id === "all" ? tr("toute l'équipe", "the whole team") : (agents.get(id)?.name ?? id));
   const [filter, setFilter] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -65,9 +66,9 @@ export function Feed({ s }: { s: MissionState }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-6 pt-4">
-        <Select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filtrer les échanges" className="max-w-56">
-          <option value="">Tous les échanges</option>
-          {members.map((m) => <option key={m.id} value={m.id}>Avec {m.name}</option>)}
+        <Select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={tr("Filtrer les échanges", "Filter messages")} className="max-w-56">
+          <option value="">{tr("Tous les échanges", "All messages")}</option>
+          {members.map((m) => <option key={m.id} value={m.id}>{tr("Avec", "With")} {m.name}</option>)}
         </Select>
         <span className="text-[13px] tabular-nums text-muted">{shown.length} message{shown.length > 1 ? "s" : ""}</span>
       </div>
@@ -89,11 +90,11 @@ export function Feed({ s }: { s: MissionState }) {
               </span>
               <div className="min-w-0 flex-1">
                 <header className="mb-1 flex flex-wrap items-center gap-x-2 text-[13.5px]">
-                  <span className="font-semibold" style={{ color: a && `color-mix(in oklab, ${a.color} 72%, var(--ink))` }}>{m.sender === "user" ? "Vous" : name(m.sender)}</span>
-                  <ArrowRight size={13} className="text-muted" aria-label="à" />
+                  <span className="font-semibold" style={{ color: a && `color-mix(in oklab, ${a.color} 72%, var(--ink))` }}>{m.sender === "user" ? tr("Vous", "You") : name(m.sender)}</span>
+                  <ArrowRight size={13} className="text-muted" aria-label={tr("à", "to")} />
                   <span>{m.recipient === "user" ? "vous" : name(m.recipient)}</span>
                   <span className="text-muted">{[kindText[m.kind], m.task_id].filter(Boolean).join(", ")}</span>
-                  <time className="ml-auto text-xs tabular-nums text-muted">{new Date(m.created_at).toLocaleTimeString("fr-FR")}</time>
+                  <time className="ml-auto text-xs tabular-nums text-muted">{new Date(m.created_at).toLocaleTimeString(locale())}</time>
                 </header>
                 <Long text={m.content} />
               </div>

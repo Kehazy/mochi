@@ -61,13 +61,13 @@ impl Default for TeamLimits {
 impl TeamLimits {
     pub fn validate(&self) -> Result<(), String> {
         if self.max_tokens < 10_000 {
-            return Err("La limite de jetons d'une mission doit être d'au moins 10 000".into());
+            return Err(tr!("La limite de jetons d'une mission doit être d'au moins 10 000", "A mission's token limit must be at least 10,000").into());
         }
         if !(1..=1440).contains(&self.max_minutes) {
-            return Err("La durée d'une mission doit être comprise entre 1 et 1440 minutes".into());
+            return Err(tr!("La durée d'une mission doit être comprise entre 1 et 1440 minutes", "A mission's duration must be between 1 and 1440 minutes").into());
         }
         if !(1..=16).contains(&self.max_parallel) {
-            return Err("Le nombre d'agents simultanés doit être compris entre 1 et 16".into());
+            return Err(tr!("Le nombre d'agents simultanés doit être compris entre 1 et 16", "The number of simultaneous agents must be between 1 and 16").into());
         }
         Ok(())
     }
@@ -108,6 +108,8 @@ pub struct Settings {
     pub connectors: Vec<Connector>,
     /// `dark` ou `light`.
     pub theme: String,
+    /// `auto`, `fr` ou `en`.
+    pub language: String,
     pub team: TeamLimits,
 }
 
@@ -127,6 +129,7 @@ impl Default for Settings {
             plugins: BTreeMap::new(),
             connectors: vec![],
             theme: "dark".into(),
+            language: "auto".into(),
             team: TeamLimits::default(),
         }
     }
@@ -159,19 +162,22 @@ impl Settings {
 
     pub fn validate(&self) -> Result<(), String> {
         if !providers().iter().any(|p| p.id == self.provider) {
-            return Err("Fournisseur inconnu".into());
+            return Err(tr!("Fournisseur inconnu", "Unknown provider").into());
         }
         if !["auto", "low", "medium", "high"].contains(&self.effort.as_str()) {
-            return Err("Niveau d'effort inconnu".into());
+            return Err(tr!("Niveau d'effort inconnu", "Unknown effort level").into());
+        }
+        if !["auto", "fr", "en"].contains(&self.language.as_str()) {
+            return Err(tr!("Langue inconnue", "Unknown language").into());
         }
         if !(1..=500).contains(&self.max_steps) {
-            return Err("Le nombre d'étapes doit être compris entre 1 et 500".into());
+            return Err(tr!("Le nombre d'étapes doit être compris entre 1 et 500", "The number of steps must be between 1 and 500").into());
         }
         if self.context_tokens < 8_000 || self.ollama_num_ctx < 8_192 {
-            return Err("Contexte trop petit : minimum 8 000 jetons, 8 192 pour Ollama".into());
+            return Err(tr!("Contexte trop petit : minimum 8 000 jetons, 8 192 pour Ollama", "Context too small: at least 8,000 tokens, 8,192 for Ollama").into());
         }
         if !(5..=3600).contains(&self.command_timeout_secs) {
-            return Err("Le délai des commandes doit être compris entre 5 et 3600 secondes".into());
+            return Err(tr!("Le délai des commandes doit être compris entre 5 et 3600 secondes", "The command timeout must be between 5 and 3600 seconds").into());
         }
         self.team.validate()?;
         for (id, raw) in self.base_urls.iter().filter(|(_, u)| !u.trim().is_empty()) {
@@ -179,13 +185,13 @@ impl Settings {
             if id == "ollama" && raw.trim().starts_with("http://") {
                 continue;
             }
-            check_base_url(raw).map_err(|e| format!("Adresse de {id} : {e}"))?;
+            check_base_url(raw).map_err(|e| trf!("Adresse de {id} : {e}", "Address of {id}: {e}"))?;
         }
         for c in &self.connectors {
             if c.name.trim().is_empty() {
-                return Err("Un connecteur doit avoir un nom".into());
+                return Err(tr!("Un connecteur doit avoir un nom", "A connector must have a name").into());
             }
-            check_base_url(&c.base_url).map_err(|e| format!("Connecteur {} : {e}", c.name))?;
+            check_base_url(&c.base_url).map_err(|e| trf!("Connecteur {} : {e}", "Connector {}: {e}", c.name))?;
         }
         Ok(())
     }
@@ -193,12 +199,12 @@ impl Settings {
 
 /// HTTPS obligatoire, sauf pour la machine locale : une clé ne doit pas circuler en clair.
 fn check_base_url(raw: &str) -> Result<(), String> {
-    let url = url::Url::parse(raw.trim()).map_err(|_| "URL invalide".to_string())?;
+    let url = url::Url::parse(raw.trim()).map_err(|_| tr!("URL invalide", "Invalid URL").to_string())?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     match url.scheme() {
         "https" => Ok(()),
         "http" if local => Ok(()),
-        _ => Err("utilisez https (http est réservé à localhost)".into()),
+        _ => Err(tr!("utilisez https (http est réservé à localhost)", "use https (http is only allowed for localhost)").into()),
     }
 }
 

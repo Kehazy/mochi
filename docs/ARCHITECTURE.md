@@ -78,3 +78,7 @@ Implémenter `Tool` (`spec`, `label`, `assess`, `run`) puis l'inscrire dans `too
 ## Ajouter un fournisseur
 
 Compatible Chat Completions : une entrée dans `config/providers.json` suffit. Sinon, implémenter `Provider` et l'ajouter à `providers::build`.
+
+## Langues
+
+Le français et l'anglais sont écrits côte à côte, là où le texte est utilisé : `tr!` et `trf!` dans le moteur (`src-tauri/src/i18n.rs`), `tr()` dans l'interface (`src/services/i18n.ts`). Les prompts et les agents de départ ont une version `.en`. Changer de langue recharge l'interface et traduit les agents de départ, sauf les textes que l'utilisateur a modifiés. L'historique garde sa langue d'origine.

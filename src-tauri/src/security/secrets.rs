@@ -22,7 +22,7 @@ impl SystemSecrets {
     }
 
     fn entry(&self, name: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(&self.service, name).map_err(|e| format!("Coffre de clés inaccessible : {e}"))
+        keyring::Entry::new(&self.service, name).map_err(|e| trf!("Coffre de clés inaccessible : {e}", "Credential vault inaccessible: {e}"))
     }
 }
 
@@ -31,18 +31,18 @@ impl SecretStore for SystemSecrets {
         match self.entry(name)?.get_password() {
             Ok(v) => Ok(Some(v)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("Coffre de clés inaccessible : {e}")),
+            Err(e) => Err(trf!("Coffre de clés inaccessible : {e}", "Credential vault inaccessible: {e}")),
         }
     }
 
     fn set(&self, name: &str, value: &str) -> Result<(), String> {
-        self.entry(name)?.set_password(value).map_err(|e| format!("Clé non enregistrée : {e}"))
+        self.entry(name)?.set_password(value).map_err(|e| trf!("Clé non enregistrée : {e}", "Key not saved: {e}"))
     }
 
     fn delete(&self, name: &str) -> Result<(), String> {
         match self.entry(name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Clé non supprimée : {e}")),
+            Err(e) => Err(trf!("Clé non supprimée : {e}", "Key not deleted: {e}")),
         }
     }
 }
@@ -79,9 +79,9 @@ static KEY_SHAPES: LazyLock<Regex> = LazyLock::new(|| {
 pub fn redact(text: &str, known: &[String]) -> String {
     let mut out = text.to_string();
     for k in known.iter().filter(|k| k.len() >= 8) {
-        out = out.replace(k.as_str(), "[secret masqué]");
+        out = out.replace(k.as_str(), tr!("[secret masqué]", "[hidden secret]"));
     }
-    KEY_SHAPES.replace_all(&out, "[secret masqué]").into_owned()
+    KEY_SHAPES.replace_all(&out, tr!("[secret masqué]", "[hidden secret]")).into_owned()
 }
 
 #[cfg(test)]

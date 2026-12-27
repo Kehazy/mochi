@@ -1,5 +1,8 @@
 //! MOCHI : agent IA autonome. Le moteur ne dépend pas de l'interface, voir `agent::Agent`.
 
+#[macro_use]
+pub mod i18n;
+
 pub mod agent;
 pub mod brain;
 mod commands;
@@ -49,6 +52,7 @@ pub fn run() {
                 None => app.path().app_local_data_dir()?,
             };
             let store = Arc::new(memory::Store::open(&dir.join("mochi.db"))?);
+            i18n::set(&store.settings()?.language);
             let secrets: Arc<dyn security::secrets::SecretStore> = Arc::new(SystemSecrets::new(service));
             let approvals = Arc::new(Approvals::default());
             let sink = Arc::new(WindowSink(app.handle().clone()));

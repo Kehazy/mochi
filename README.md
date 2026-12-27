@@ -16,6 +16,8 @@
   &nbsp;·&nbsp; <a href="docs/SECURITE.md">Sécurité</a>
 </p>
 
+<p align="center"><b>Français</b> &nbsp;·&nbsp; <a href="README.en.md">English</a></p>
+
 MOCHI est un agent IA autonome pour Windows. Il planifie, agit avec de vrais outils (fichiers, commandes, web), corrige ses erreurs et rend compte. Pour les travaux plus gros, il confie la mission à une équipe d'agents qui se parlent directement.
 
 ![La page Équipe et ses sept agents](docs/images/equipe.png)
@@ -56,7 +58,7 @@ Les agents travaillent en même temps quand leurs tâches sont indépendantes. V
 
 ## Installer
 
-Télécharger `MOCHI_0.1.1_x64-setup.exe` depuis la page [Releases](https://github.com/Kehazy/mochi/releases/latest), puis le lancer. L'installation se fait pour l'utilisateur courant, sans droits administrateur.
+Télécharger `MOCHI_0.2.0_x64-setup.exe` depuis la page [Releases](https://github.com/Kehazy/mochi/releases/latest), puis le lancer. L'installation se fait pour l'utilisateur courant, sans droits administrateur.
 
 > [!NOTE]
 > L'installateur n'est pas signé : Windows SmartScreen peut afficher un avertissement.
@@ -68,6 +70,8 @@ Télécharger `MOCHI_0.1.1_x64-setup.exe` depuis la page [Releases](https://gith
 3. Décrire le résultat voulu. Taper `/` affiche des raccourcis.
 
 Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. **Limites** borne les jetons, la durée et le nombre d'agents simultanés : une mission consomme nettement plus qu'une conversation, car chaque agent envoie son propre historique.
+
+**Langues :** français et anglais. MOCHI suit la langue de Windows ; le choix se change dans **Paramètres > Général**.
 
 **Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
 
@@ -94,9 +98,12 @@ Test de bout en bout, dans la vraie fenêtre et avec un faux fournisseur local :
 npx tauri build --debug --no-bundle --config tests/e2e/tauri.e2e.json
 node tests/e2e/run.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/team.mjs src-tauri/target/debug/mochi.exe captures
+node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun texte français en anglais
 ```
 
-Créer l'installateur : `npm run tauri build`. Il est placé dans `src-tauri/target/release/bundle/nsis/`.
+Ces parcours partent d'une interface en français, donc d'un Windows en français.
+
+Créer l'installateur : `npm run release`. Il est placé dans `src-tauri/target/release/bundle/nsis/`.
 
 ## Documentation
 

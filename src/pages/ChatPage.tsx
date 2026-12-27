@@ -8,6 +8,7 @@ import { Mochi } from "../components/Mochi";
 import { TaskPanel } from "../components/TaskPanel";
 import { Button, IconButton } from "../components/ui";
 import { useApp } from "../hooks/useApp";
+import { tr } from "../services/i18n";
 
 function Welcome({ pick }: { pick: (t: string) => void }) {
   const { boot, show } = useApp();
@@ -18,15 +19,15 @@ function Welcome({ pick }: { pick: (t: string) => void }) {
     <div className="grid min-h-0 flex-1 place-items-center overflow-y-auto px-6 py-8">
       <div className="w-full max-w-xl">
         <Mochi size={92} />
-        <h1 className="mt-6 text-3xl font-semibold tracking-tight">Que faut-il faire ?</h1>
+        <h1 className="mt-6 text-3xl font-semibold tracking-tight">{tr("Que faut-il faire ?", "What needs doing?")}</h1>
         {missingKey || !models[provider] ? (
           <div className="mt-5 rounded-2xl border border-line bg-panel p-5">
-            <p>{missingKey ? `Ajoutez une clé ${info.name}, ou choisissez un autre fournisseur. Ollama fonctionne sans clé, sur votre machine.` : `Choisissez un modèle ${info.name} pour commencer.`}</p>
-            <Button tone="primary" className="mt-4" onClick={() => show("settings", "models")}><KeyRound size={16} /> Configurer un modèle</Button>
+            <p>{missingKey ? tr(`Ajoutez une clé ${info.name}, ou choisissez un autre fournisseur. Ollama fonctionne sans clé, sur votre machine.`, `Add a key for ${info.name}, or choose another provider. Ollama works without a key, on your own machine.`) : tr(`Choisissez un modèle ${info.name} pour commencer.`, `Choose a model from ${info.name} to get started.`)}</p>
+            <Button tone="primary" className="mt-4" onClick={() => show("settings", "models")}><KeyRound size={16} /> {tr("Configurer un modèle", "Set up a model")}</Button>
           </div>
         ) : (
           <>
-            <p className="mt-2 text-muted">Choisissez un dossier, décrivez le résultat voulu. Par défaut, MOCHI demande avant de modifier un fichier ou de lancer une commande.</p>
+            <p className="mt-2 text-muted">{tr("Choisissez un dossier, décrivez le résultat voulu. Par défaut, MOCHI demande avant de modifier un fichier ou de lancer une commande.", "Choose a folder, then describe the result you want. By default, MOCHI asks before modifying a file or running a command.")}</p>
             <ul className="mt-6 divide-y divide-line border-y border-line">
               {shortcuts.slice(0, 5).map((s) => (
                 <li key={s.key}>
@@ -63,7 +64,7 @@ export function ChatPage() {
           <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line pl-6 pr-3">
             <h1 className="min-w-0 flex-1 truncate font-medium">{session.conversation.title}</h1>
             <Mochi mood={moodOf(session)} size={24} />
-            <IconButton label={panel ? "Masquer le suivi" : "Afficher le suivi"} aria-pressed={panel} onClick={() => setPanel(!panel)}>
+            <IconButton label={panel ? tr("Masquer le suivi", "Hide progress") : tr("Afficher le suivi", "Show progress")} aria-pressed={panel} onClick={() => setPanel(!panel)}>
               <PanelRight size={17} />
             </IconButton>
           </header>

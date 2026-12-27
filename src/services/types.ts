@@ -23,6 +23,7 @@ export interface Settings {
   plugins: Record<string, { enabled: boolean; policy: Policy }>;
   connectors: Connector[];
   theme: "dark" | "light";
+  language: "auto" | "fr" | "en";
   team: TeamLimits;
 }
 
@@ -51,6 +52,8 @@ export interface PluginInfo {
 }
 
 export interface Bootstrap {
+  /** Langue affichée, une fois `auto` résolu. */
+  language: "fr" | "en";
   version: string;
   settings: Settings;
   providers: ProviderInfo[];

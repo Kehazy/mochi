@@ -2,13 +2,16 @@ import { Circle, CircleCheck, CircleSlash, CircleX, Globe, LoaderCircle, Termina
 import type { ReactNode } from "react";
 import { summarize, type Session } from "../services/session";
 import type { StepStatus } from "../services/types";
+import { locale, tr } from "../services/i18n";
+
+const fileStates = { created: tr("créé", "created"), modified: tr("modifié", "modified"), trashed: tr("corbeille", "recycled") };
 
 const marks: Record<StepStatus, ReactNode> = {
-  pending: <Circle size={16} className="text-muted" aria-label="À faire" />,
-  in_progress: <LoaderCircle size={16} className="animate-spin text-accent" aria-label="En cours" />,
-  done: <CircleCheck size={16} className="text-ok" aria-label="Terminée" />,
-  failed: <CircleX size={16} className="text-danger" aria-label="Échouée" />,
-  skipped: <CircleSlash size={16} className="text-muted" aria-label="Passée" />,
+  pending: <Circle size={16} className="text-muted" aria-label={tr("À faire", "To do")} />,
+  in_progress: <LoaderCircle size={16} className="animate-spin text-accent" aria-label={tr("En cours", "Running")} />,
+  done: <CircleCheck size={16} className="text-ok" aria-label={tr("Terminée", "Completed")} />,
+  failed: <CircleX size={16} className="text-danger" aria-label={tr("Échouée", "Failed")} />,
+  skipped: <CircleSlash size={16} className="text-muted" aria-label={tr("Passée", "Skipped")} />,
 };
 
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
@@ -31,8 +34,8 @@ export function TaskPanel({ session }: { session: Session }) {
   const closed = plan?.steps.filter((s) => s.status !== "pending" && s.status !== "in_progress").length ?? 0;
   const nothing = !sum.files.length && !sum.other.length && !sum.failed && !sum.denied;
   return (
-    <aside aria-label="Tâche en cours" className="h-full overflow-y-auto">
-      <Section title="Plan" aside={plan && `${closed} sur ${plan.steps.length}`}>
+    <aside aria-label={tr("Tâche en cours", "Current task")} className="h-full overflow-y-auto">
+      <Section title="Plan" aside={plan && tr(`${closed} sur ${plan.steps.length}`, `${closed} of ${plan.steps.length}`)}>
         {plan ? (
           <>
             <div className="mb-4 h-1 overflow-hidden rounded-full bg-line">
@@ -45,7 +48,7 @@ export function TaskPanel({ session }: { session: Session }) {
                   <span className="mt-[3px] shrink-0">{s.status === "in_progress" && !running ? marks.pending : marks[s.status]}</span>
                   <span className="min-w-0">
                     <span className={s.status === "skipped" ? "text-muted line-through" : ""}>{s.title}</span>
-                    {s.priority === "high" && <span className="ml-2 text-xs text-warn">prioritaire</span>}
+                    {s.priority === "high" && <span className="ml-2 text-xs text-warn">{tr("prioritaire", "priority")}</span>}
                     {s.note && <span className="selectable block text-[13px] text-muted">{s.note}</span>}
                   </span>
                 </li>
@@ -53,12 +56,12 @@ export function TaskPanel({ session }: { session: Session }) {
             </ol>
           </>
         ) : (
-          <p className="text-[13px] text-muted">MOCHI affiche ici ses étapes quand une tâche en demande plusieurs.</p>
+          <p className="text-[13px] text-muted">{tr("MOCHI affiche ici ses étapes quand une tâche en demande plusieurs.", "MOCHI shows its steps here when a task needs several.")}</p>
         )}
       </Section>
-      <Section title="Actions vérifiées">
+      <Section title={tr("Actions vérifiées", "Verified actions")}>
         {nothing ? (
-          <p className="text-[13px] text-muted">Aucun fichier modifié et aucune commande lancée par la dernière demande.</p>
+          <p className="text-[13px] text-muted">{tr("Aucun fichier modifié et aucune commande lancée par la dernière demande.", "No files modified and no commands run by the last request.")}</p>
         ) : (
           <ul className="space-y-1.5 text-[13px]">
             {sum.files.map((f) => (
@@ -66,7 +69,7 @@ export function TaskPanel({ session }: { session: Session }) {
                 <span className="selectable min-w-0 flex-1 truncate font-mono text-[12.5px]" title={f.path}>{f.path}</span>
                 {f.added > 0 && <span className="tabular-nums text-ok">+{f.added}</span>}
                 {f.removed > 0 && <span className="tabular-nums text-danger">−{f.removed}</span>}
-                <span className="text-muted">{f.state}</span>
+                <span className="text-muted">{fileStates[f.state]}</span>
               </li>
             ))}
             {sum.other.map((e, i) => (
@@ -75,21 +78,21 @@ export function TaskPanel({ session }: { session: Session }) {
                 <span className="selectable min-w-0 flex-1 truncate font-mono text-[12.5px]">
                   {e.kind === "command" ? e.command : e.kind === "http_sent" ? `${e.method} ${e.url}` : `${e.from} → ${e.to}`}
                 </span>
-                {e.kind === "command" && <span className={e.exit_code === 0 ? "text-ok" : "text-danger"}>{e.exit_code === null ? "arrêtée" : `code ${e.exit_code}`}</span>}
+                {e.kind === "command" && <span className={e.exit_code === 0 ? "text-ok" : "text-danger"}>{e.exit_code === null ? tr("arrêtée", "stopped") : `code ${e.exit_code}`}</span>}
                 {e.kind === "http_sent" && <span className={e.status < 400 ? "text-ok" : "text-danger"}>{e.status}</span>}
               </li>
             ))}
-            {sum.failed > 0 && <li className="text-danger">{sum.failed} action{sum.failed > 1 ? "s" : ""} en échec</li>}
-            {sum.denied > 0 && <li className="text-warn">{sum.denied} action{sum.denied > 1 ? "s" : ""} refusée{sum.denied > 1 ? "s" : ""}</li>}
+            {sum.failed > 0 && <li className="text-danger">{sum.failed} action{sum.failed > 1 ? "s" : ""} {tr("en échec", "failed")}</li>}
+            {sum.denied > 0 && <li className="text-warn">{sum.denied} action{sum.denied > 1 ? "s" : ""} {tr(sum.denied > 1 ? "refusées" : "refusée", "refused")}</li>}
           </ul>
         )}
       </Section>
       {tasks.length > 0 && (
-        <Section title="Tâches du projet" aside={`${tasks.filter((t) => t.status === "done").length} sur ${tasks.length}`}>
+        <Section title={tr("Tâches du projet", "Project tasks")} aside={tr(`${tasks.filter((t) => t.status === "done").length} sur ${tasks.length}`, `${tasks.filter((t) => t.status === "done").length} of ${tasks.length}`)}>
           <ul className="space-y-2 text-[13.5px]">
             {tasks.map((t) => (
               <li key={t.id} className="flex gap-2.5">
-                <span className="mt-0.5">{t.status === "done" ? marks.done : t.status === "doing" ? <Circle size={16} className="text-accent" aria-label="Commencée" /> : marks.pending}</span>
+                <span className="mt-0.5">{t.status === "done" ? marks.done : t.status === "doing" ? <Circle size={16} className="text-accent" aria-label={tr("Commencée", "Started")} /> : marks.pending}</span>
                 <span className={t.status === "done" ? "text-muted" : ""}>{t.title}</span>
               </li>
             ))}
@@ -97,9 +100,9 @@ export function TaskPanel({ session }: { session: Session }) {
         </Section>
       )}
       {run && run.input_tokens + run.output_tokens > 0 && (
-        <Section title="Consommation">
+        <Section title={tr("Consommation", "Usage")}>
           <p className="text-[13px] tabular-nums text-muted">
-            {run.input_tokens.toLocaleString("fr-FR")} jetons envoyés, {run.output_tokens.toLocaleString("fr-FR")} reçus
+            {run.input_tokens.toLocaleString(locale())} {tr("jetons envoyés", "tokens sent")}, {run.output_tokens.toLocaleString(locale())} {tr("reçus", "received")}
           </p>
         </Section>
       )}

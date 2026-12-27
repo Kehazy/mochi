@@ -10,6 +10,7 @@ import { ChatPage } from "./pages/ChatPage";
 import { JournalPage } from "./pages/JournalPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TeamPage } from "./pages/TeamPage";
+import { tr } from "./services/i18n";
 
 export function App() {
   const { boot, fatal, view, error, init, clearError, startNew } = useApp();
@@ -38,7 +39,7 @@ export function App() {
           <Mochi mood={fatal ? "failed" : "idle"} size={72} className="mx-auto" />
           {fatal && (
             <>
-              <h1 className="mt-5 text-lg font-semibold">MOCHI n'a pas pu démarrer</h1>
+              <h1 className="mt-5 text-lg font-semibold">{tr("MOCHI n'a pas pu démarrer", "MOCHI could not start")}</h1>
               <p className="selectable mt-2 text-muted">{fatal}</p>
             </>
           )}
@@ -65,7 +66,7 @@ export function App() {
               className="absolute inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[min(36rem,calc(100%-2rem))] items-start gap-3 rounded-xl border border-danger/40 bg-raised py-2.5 pl-4 pr-2 shadow-xl"
             >
               <span className="selectable py-0.5">{error}</span>
-              <IconButton label="Fermer le message" onClick={clearError}>
+              <IconButton label={tr("Fermer le message", "Dismiss message")} onClick={clearError}>
                 <X size={16} />
               </IconButton>
             </motion.div>

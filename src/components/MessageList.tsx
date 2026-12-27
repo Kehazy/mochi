@@ -7,13 +7,14 @@ import { ActionItem } from "./ActionItem";
 import { Markdown } from "./Markdown";
 import { Mochi, type Mood } from "./Mochi";
 import { Button, IconButton } from "./ui";
+import { tr } from "../services/i18n";
 
 function Thinking({ text, live }: { text: string; live?: boolean }) {
   return (
     <details className="group text-[13.5px] text-muted" open={live}>
       <summary className="flex list-none items-center gap-2 rounded-lg px-2 py-1 hover:text-ink">
         <ChevronRight size={14} className="transition-transform group-open:rotate-90" />
-        Réflexion
+        {tr("Réflexion", "Reasoning")}
       </summary>
       <div className="selectable ml-8 max-h-60 overflow-auto whitespace-pre-wrap pb-1">{text}</div>
     </details>
@@ -42,21 +43,21 @@ function RunEnd({ run }: { run: Run }) {
   const send = useApp((s) => s.send);
   if (run.status === "completed" || run.status === "running") return null;
   const text = {
-    cancelled: "Tâche arrêtée.",
-    interrupted: "Tâche interrompue par la fermeture de MOCHI.",
-    limit: run.error ?? "Limite d'étapes atteinte.",
-    failed: run.error ?? "La tâche a échoué.",
+    cancelled: tr("Tâche arrêtée.", "Task stopped."),
+    interrupted: tr("Tâche interrompue par la fermeture de MOCHI.", "Task interrupted because MOCHI was closed."),
+    limit: run.error ?? tr("Limite d'étapes atteinte.", "Step limit reached."),
+    failed: run.error ?? tr("La tâche a échoué.", "The task failed."),
   }[run.status];
   return (
     <div className={`flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 ${run.status === "failed" ? "border-danger/45" : "border-line"}`}>
       <CircleAlert size={17} className={run.status === "failed" ? "text-danger" : "text-muted"} />
       <span className="selectable min-w-0 flex-1 break-words">{text}</span>
-      <Button onClick={() => void send(run.status === "failed" ? "Réessaie." : "Continue.")}>{run.status === "failed" ? "Réessayer" : "Continuer"}</Button>
+      <Button onClick={() => void send(run.status === "failed" ? tr("Réessaie.", "Try again.") : tr("Continue.", "Continue."))}>{run.status === "failed" ? tr("Réessayer", "Try again") : tr("Continuer", "Continue")}</Button>
     </div>
   );
 }
 
-const phases = { thinking: "Réfléchit", writing: "Rédige", tool: "Exécute", approval: "Attend votre accord" };
+const phases = { thinking: tr("Réfléchit", "Thinking"), writing: tr("Rédige", "Writing"), tool: tr("Exécute", "Running"), approval: tr("Attend votre accord", "Waiting for your approval") };
 
 export function moodOf(s: Session): Mood {
   if (!s.running) return s.runs.at(-1)?.status === "failed" ? "failed" : "idle";
@@ -106,7 +107,7 @@ export function MessageList({ session }: { session: Session }) {
               <Mochi mood={moodOf(session)} size={30} />
               <span className="min-w-0 truncate">
                 {phases[session.phase ?? "thinking"]}
-                {session.phase === "tool" && session.phaseDetail ? ` : ${session.phaseDetail}` : "…"}
+                {session.phase === "tool" && session.phaseDetail ? `${tr(" :", ":")} ${session.phaseDetail}` : "…"}
               </span>
             </div>
           )}
@@ -115,7 +116,7 @@ export function MessageList({ session }: { session: Session }) {
         </div>
       </div>
       {away && (
-        <IconButton label="Aller à la fin" onClick={toEnd} className="absolute bottom-3 left-1/2 -translate-x-1/2 border border-line bg-raised shadow-lg">
+        <IconButton label={tr("Aller à la fin", "Go to the end")} onClick={toEnd} className="absolute bottom-3 left-1/2 -translate-x-1/2 border border-line bg-raised shadow-lg">
           <ArrowDown size={16} />
         </IconButton>
       )}

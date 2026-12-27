@@ -92,21 +92,21 @@ impl Agent {
     pub fn start(self: &Arc<Self>, conversation_id: &str, text: &str) -> Result<RunRow> {
         let text = text.trim();
         if text.is_empty() {
-            return Err(AppError::msg("Le message est vide."));
+            return Err(AppError::msg(tr!("Le message est vide.", "The message is empty.")));
         }
         let store = self.exec.store.clone();
         let settings = store.settings()?;
         // Échoue tout de suite, avec un message clair, si rien n'est configuré.
         self.provider(&settings, &settings.provider).map_err(|e| AppError::msg(e.to_string()))?;
         if settings.model().is_empty() {
-            return Err(AppError::msg("Aucun modèle choisi. Sélectionnez-en un dans Paramètres > Modèles IA."));
+            return Err(AppError::msg(tr!("Aucun modèle choisi. Sélectionnez-en un dans Paramètres > Modèles IA.", "No model selected. Choose one in Settings > AI models.")));
         }
         let conv = store.conversation(conversation_id)?;
         let cancel = CancellationToken::new();
         {
             let mut active = self.active.lock().unwrap();
             if active.contains_key(conversation_id) {
-                return Err(AppError::msg("Une tâche est déjà en cours dans cette conversation."));
+                return Err(AppError::msg(tr!("Une tâche est déjà en cours dans cette conversation.", "A task is already running in this conversation.")));
             }
             active.insert(conversation_id.into(), cancel.clone());
         }
@@ -143,7 +143,7 @@ impl Agent {
                 plan: Mutex::new(plan),
                 grants: Mutex::default(),
                 known_urls: Arc::new(Mutex::new(known)),
-                system: brain::SYSTEM_PROMPT.into(),
+                system: brain::system_prompt().into(),
                 team: None,
             };
             Ok((run, message, state))
@@ -173,17 +173,17 @@ impl Agent {
                     row.usage = usage;
                     end
                 }
-                Err(_) => End::Failed("Erreur interne inattendue. Rien d'autre ne sera exécuté.".into()),
+                Err(_) => End::Failed(tr!("Erreur interne inattendue. Rien d'autre ne sera exécuté.", "Unexpected internal error. Nothing else will be executed.").into()),
             };
             (row.status, row.error) = match end {
                 End::Completed => ("completed".into(), None),
                 End::Cancelled => ("cancelled".into(), None),
-                End::Limit => ("limit".into(), Some(format!("Limite de {} étapes atteinte.", agent.max_steps()))),
+                End::Limit => ("limit".into(), Some(trf!("Limite de {} étapes atteinte.", "Limit of {} steps reached.", agent.max_steps()))),
                 End::Failed(e) => ("failed".into(), Some(e)),
             };
             row.finished_at = Some(now());
             if let Err(e) = agent.exec.store.finish_run(&row) {
-                agent.exec.emit(&conv, AgentEvent::Notice { text: format!("Fin de tâche non enregistrée. {e}") });
+                agent.exec.emit(&conv, AgentEvent::Notice { text: trf!("Fin de tâche non enregistrée. {e}", "The end of the task was not saved. {e}") });
             }
             agent.active.lock().unwrap().remove(&conv);
             agent.exec.emit(&conv, AgentEvent::RunFinished { run: row });
@@ -246,12 +246,12 @@ impl Agent {
             // Un agent d'équipe peut finir son tour sans rien ajouter après un appel d'outil.
             let silent_ok = run.team.is_some() && used_tools;
             if calls.is_empty() && text.trim().is_empty() && !silent_ok && !matches!(done.stop, StopReason::Refusal(_) | StopReason::MaxTokens) {
-                return Err(End::Failed("Le modèle a renvoyé une réponse vide. Réessayez ou changez de modèle.".into()));
+                return Err(End::Failed(tr!("Le modèle a renvoyé une réponse vide. Réessayez ou changez de modèle.", "The model returned an empty response. Try again or change model.").into()));
             }
             // Une réponse refusée peut contenir des appels incomplets : elle n'est ni gardée ni exécutée.
             if let StopReason::Refusal(why) = &done.stop {
-                let why = if why.is_empty() { String::new() } else { format!(" Motif : {why}") };
-                return Err(End::Failed(format!("Le modèle a refusé de poursuivre cette demande.{why}")));
+                let why = if why.is_empty() { String::new() } else { trf!(" Motif : {why}", " Reason: {why}") };
+                return Err(End::Failed(trf!("Le modèle a refusé de poursuivre cette demande.{why}", "The model declined to continue with this request.{why}")));
             }
             if !done.blocks.is_empty() {
                 self.save(run, Role::Assistant, done.blocks)?;
@@ -269,11 +269,11 @@ impl Agent {
                         is_error: true,
                     };
                     let result = if run.cancel.is_cancelled() {
-                        refuse("Action non exécutée : l'utilisateur a arrêté la tâche.")
+                        refuse(tr!("Action non exécutée : l'utilisateur a arrêté la tâche.", "Action not executed: the user stopped the task."))
                     } else if done.stop == StopReason::MaxTokens {
-                        refuse("Action non exécutée : la réponse a été coupée avant la fin. Recommence en plusieurs appels plus courts.")
+                        refuse(tr!("Action non exécutée : la réponse a été coupée avant la fin. Recommence en plusieurs appels plus courts.", "Action not executed: the response was cut off before the end. Start again with several shorter calls."))
                     } else if failures.get(&key).is_some_and(|n| *n >= MAX_SAME_FAILURE) {
-                        refuse("Action non exécutée : ce même appel a déjà échoué plusieurs fois. Change d'approche ou explique le blocage.")
+                        refuse(tr!("Action non exécutée : ce même appel a déjà échoué plusieurs fois. Change d'approche ou explique le blocage.", "Action not executed: this same call has already failed several times. Change your approach or explain what is blocking you."))
                     } else {
                         self.exec.execute(run, settings, id, name, input).await
                     };
@@ -295,9 +295,9 @@ impl Agent {
             if done.stop == StopReason::MaxTokens {
                 truncated += 1;
                 if truncated > 3 {
-                    return Err(End::Failed("La réponse du modèle a été coupée plusieurs fois de suite.".into()));
+                    return Err(End::Failed(tr!("La réponse du modèle a été coupée plusieurs fois de suite.", "The model's response was cut off several times in a row.").into()));
                 }
-                let text = "[Message de l'application] Ta réponse a été coupée. Reprends exactement où tu t'es arrêté.";
+                let text = tr!("[Message de l'application] Ta réponse a été coupée. Reprends exactement où tu t'es arrêté.", "[Message from the application] Your response was cut off. Resume exactly where you stopped.");
                 self.save(run, Role::User, vec![Block::Context { text: text.into() }])?;
                 continue;
             }
@@ -309,9 +309,11 @@ impl Agent {
             // Un plan laissé ouvert signifie souvent un arrêt trop tôt. Pas de relance si l'agent pose une question.
             if used_tools && !nudged && !open.is_empty() && !redact(&text, &secrets).trim_end().ends_with('?') {
                 nudged = true;
-                let text = format!(
+                let text = trf!(
                     "[Message de l'application] Le plan contient encore des étapes ouvertes : {}. Poursuis-les si elles restent à faire. \
                      Sinon, mets le plan à jour avec leur état réel, puis conclus en une phrase.",
+                    "[Message from the application] The plan still contains open steps: {}. Carry on with them if they remain to be done. \
+                     Otherwise, update the plan with their actual state, then conclude in one sentence.",
                     open.join(" ; ")
                 );
                 self.save(run, Role::User, vec![Block::Context { text }])?;
@@ -335,7 +337,7 @@ impl Agent {
         if let Some(c) = brain::compact(&rows, marks, budget, false) {
             marks = c;
             store.set_compaction(conv, c)?;
-            self.exec.emit(conv, AgentEvent::Notice { text: "Conversation longue : les anciens résultats ont été allégés.".into() });
+            self.exec.emit(conv, AgentEvent::Notice { text: tr!("Conversation longue : les anciens résultats ont été allégés.", "Long conversation: old results have been trimmed.").into() });
         }
 
         let (mut attempt, mut stripped, mut forced) = (0, false, false);
@@ -359,7 +361,7 @@ impl Agent {
                     self.exec.emit(conv, AgentEvent::TextDelta { text });
                 }
                 Delta::Thinking(text) => self.exec.emit(conv, AgentEvent::ThinkingDelta { text }),
-                Delta::Tool(name) => self.exec.emit(conv, AgentEvent::Phase { phase: "tool", detail: format!("Prépare {name}") }),
+                Delta::Tool(name) => self.exec.emit(conv, AgentEvent::Phase { phase: "tool", detail: trf!("Prépare {name}", "Preparing {name}") }),
             };
             let result = tokio::select! {
                 biased;
@@ -393,7 +395,7 @@ impl Agent {
                         ProviderError::RateLimited { retry_after: Some(d), .. } => (*d).min(Duration::from_secs(90)),
                         _ => Duration::from_secs(1 << attempt),
                     };
-                    let text = format!("{e} Nouvel essai dans {} s ({attempt}/{}).", wait.as_secs(), MAX_ATTEMPTS - 1);
+                    let text = trf!("{e} Nouvel essai dans {} s ({attempt}/{}).", "{e} Retrying in {} s ({attempt}/{}).", wait.as_secs(), MAX_ATTEMPTS - 1);
                     self.exec.emit(conv, AgentEvent::Notice { text });
                     tokio::select! {
                         _ = run.cancel.cancelled() => return Err(End::Cancelled),

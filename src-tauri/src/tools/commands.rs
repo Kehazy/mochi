@@ -9,14 +9,14 @@ use std::{fmt::Write as _, sync::LazyLock, time::Duration};
 
 fn assess_command(command: &str, cwd: &Path) -> Result<Assessment, String> {
     if command.trim().is_empty() {
-        return Err("La commande est vide.".into());
+        return Err(tr!("La commande est vide.", "The command is empty.").into());
     }
     if let Some(why) = process::blocked_reason(command) {
-        return Err(format!("Commande bloquée par MOCHI : {why}. Si c'est voulu, l'utilisateur doit la lancer lui-même."));
+        return Err(trf!("Commande bloquée par MOCHI : {why}. Si c'est voulu, l'utilisateur doit la lancer lui-même.", "Command blocked by MOCHI: {why}. If this is intended, the user must run it themselves."));
     }
     let preview = Preview::Command { command: command.into(), cwd: cwd.display().to_string() };
     // L'autorisation « pour la tâche » ne vaut que pour cette commande exacte, dans ce dossier.
-    Ok(Assessment::ask(Risk::Sensitive, "La commande s'exécute avec vos droits Windows.", preview)
+    Ok(Assessment::ask(Risk::Sensitive, tr!("La commande s'exécute avec vos droits Windows.", "The command runs with your Windows permissions."), preview)
         .grant(format!("cmd:{}:{command}", cwd.display())))
 }
 
@@ -29,10 +29,10 @@ async fn execute(ctx: &ToolCtx, command: &str, cwd: &Path, secs: u64) -> Result<
 
 fn describe(end: End, secs: u64) -> String {
     match end {
-        End::Exited(0) => "Code de sortie : 0 (succès)".into(),
-        End::Exited(c) => format!("Code de sortie : {c} (échec)"),
-        End::TimedOut => format!("Commande arrêtée après {secs} s"),
-        End::Cancelled => "Commande arrêtée par l'utilisateur".into(),
+        End::Exited(0) => tr!("Code de sortie : 0 (succès)", "Exit code: 0 (success)").into(),
+        End::Exited(c) => trf!("Code de sortie : {c} (échec)", "Exit code: {c} (failure)"),
+        End::TimedOut => trf!("Commande arrêtée après {secs} s", "Command stopped after {secs} s"),
+        End::Cancelled => tr!("Commande arrêtée par l'utilisateur", "Command stopped by the user").into(),
     }
 }
 
@@ -43,16 +43,16 @@ impl Tool for RunCommand {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "run_command",
-            description: "Exécute une commande Windows PowerShell 5.1 dans le dossier de travail et renvoie sa sortie et son code. Non interactive : aucune saisie possible, et tout processus laissé en arrière-plan est arrêté à la fin. Enchaîne avec `;` (`&&` n'existe pas dans cette version). Pour lire ou modifier des fichiers, utilise les outils de fichiers.",
+            description: tr!("Exécute une commande Windows PowerShell 5.1 dans le dossier de travail et renvoie sa sortie et son code. Non interactive : aucune saisie possible, et tout processus laissé en arrière-plan est arrêté à la fin. Enchaîne avec `;` (`&&` n'existe pas dans cette version). Pour lire ou modifier des fichiers, utilise les outils de fichiers.", "Runs a Windows PowerShell 5.1 command in the working folder and returns its output and exit code. Non-interactive: no input is possible, and any process left in the background is stopped at the end. Chain with `;` (`&&` does not exist in this version). To read or modify files, use the file tools."),
             schema: json!({"type": "object", "required": ["command"], "properties": {
                 "command": {"type": "string"},
-                "cwd": {"type": "string", "description": "Sous-dossier où l'exécuter"},
-                "timeout_seconds": {"type": "integer", "description": "Délai maximal, borné par les réglages"}
+                "cwd": {"type": "string", "description": tr!("Sous-dossier où l'exécuter", "Subfolder to run it in")},
+                "timeout_seconds": {"type": "integer", "description": tr!("Délai maximal, borné par les réglages", "Maximum time, capped by the settings")}
             }}),
         }
     }
     fn label(&self, input: &Value) -> String {
-        format!("Exécuter {}", short(s(input, "command"), 90))
+        trf!("Exécuter {}", "Run {}", short(s(input, "command"), 90))
     }
     async fn assess(&self, ctx: &ToolCtx, input: &Value) -> Result<Assessment, String> {
         assess_command(s(input, "command"), &paths::resolve(ctx.root()?, s(input, "cwd"))?)
@@ -62,7 +62,7 @@ impl Tool for RunCommand {
         let max = ctx.settings.command_timeout_secs;
         let secs = input["timeout_seconds"].as_u64().unwrap_or(max).clamp(1, max);
         let (r, effect) = execute(ctx, s(input, "command"), &cwd, secs).await?;
-        let body = if r.output.trim().is_empty() { "[aucune sortie]" } else { r.output.trim_end() };
+        let body = if r.output.trim().is_empty() { tr!("[aucune sortie]", "[no output]") } else { r.output.trim_end() };
         Ok(ToolOutput {
             text: format!("{}\n\n{body}", describe(r.end, secs)),
             failed: r.end != End::Exited(0),
@@ -89,7 +89,7 @@ fn check_command(dir: &Path, kind: &str) -> Result<String, String> {
         let v: Value = std::fs::read_to_string(dir.join("package.json"))
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .ok_or("package.json est illisible.")?;
+            .ok_or(tr!("package.json est illisible.", "package.json is unreadable."))?;
         let names: &[&str] = match kind {
             "test" => &["test"],
             "lint" => &["lint"],
@@ -104,7 +104,7 @@ fn check_command(dir: &Path, kind: &str) -> Result<String, String> {
         if kind == "check" && v["scripts"]["build"].is_string() {
             return Ok("npm run --silent build".into());
         }
-        return Err(format!("package.json ne définit pas de script pour « {kind} »."));
+        return Err(trf!("package.json ne définit pas de script pour « {kind} ».", "package.json does not define a script for \"{kind}\"."));
     }
     if has("go.mod") {
         return Ok(if kind == "test" { "go test ./..." } else { "go vet ./..." }.into());
@@ -116,11 +116,11 @@ fn check_command(dir: &Path, kind: &str) -> Result<String, String> {
         return match kind {
             "test" if has("tests") => Ok("python -m unittest discover -s tests -t .".into()),
             "test" => Ok("python -m unittest discover".into()),
-            "lint" => Err("Aucun lint par défaut pour Python : utilise `run_command` avec l'outil du projet.".into()),
+            "lint" => Err(tr!("Aucun lint par défaut pour Python : utilise `run_command` avec l'outil du projet.", "No default lint for Python: use `run_command` with the project's tool.").into()),
             _ => Ok("python -m compileall -q .".into()),
         };
     }
-    Err("Type de projet non reconnu. Utilise `run_command` avec la commande adaptée, ou précise `path`.".into())
+    Err(tr!("Type de projet non reconnu. Utilise `run_command` avec la commande adaptée, ou précise `path`.", "Project type not recognized. Use `run_command` with the right command, or specify `path`.").into())
 }
 
 /// Repère `fichier:ligne:col: message`, `fichier(ligne,col): message` et le format Python.
@@ -153,18 +153,18 @@ impl Tool for Diagnose {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "diagnose",
-            description: "Détecte le type de projet (Rust, Node, Go, Python), lance la vérification adaptée et extrait les erreurs avec leur fichier et leur ligne. `check` compile ou vérifie les types, `lint` analyse le style, `test` lance les tests.",
+            description: tr!("Détecte le type de projet (Rust, Node, Go, Python), lance la vérification adaptée et extrait les erreurs avec leur fichier et leur ligne. `check` compile ou vérifie les types, `lint` analyse le style, `test` lance les tests.", "Detects the project type (Rust, Node, Go, Python), runs the appropriate check and extracts errors with their file and line. `check` compiles or checks types, `lint` analyzes style, `test` runs the tests."),
             schema: json!({"type": "object", "required": ["kind"], "properties": {
                 "kind": {"type": "string", "enum": ["check", "lint", "test"]},
-                "path": {"type": "string", "description": "Dossier contenant le manifeste, `.` par défaut"}
+                "path": {"type": "string", "description": tr!("Dossier contenant le manifeste, `.` par défaut", "Folder containing the manifest, `.` by default")}
             }}),
         }
     }
     fn label(&self, input: &Value) -> String {
         match s(input, "kind") {
-            "test" => "Lancer les tests",
-            "lint" => "Lancer le lint",
-            _ => "Vérifier la compilation",
+            "test" => tr!("Lancer les tests", "Run the tests"),
+            "lint" => tr!("Lancer le lint", "Run the linter"),
+            _ => tr!("Vérifier la compilation", "Check compilation"),
         }
         .into()
     }
@@ -175,18 +175,18 @@ impl Tool for Diagnose {
     async fn run(&self, ctx: &ToolCtx, input: &Value, approved: &Assessment) -> Result<ToolOutput, String> {
         let dir = paths::resolve(ctx.root()?, s(input, "path"))?;
         // La commande exécutée est exactement celle qui a été affichée.
-        let Preview::Command { command, .. } = &approved.preview else { return Err("Aperçu manquant.".into()) };
+        let Preview::Command { command, .. } = &approved.preview else { return Err(tr!("Aperçu manquant.", "Missing preview.").into()) };
         let secs = ctx.settings.command_timeout_secs;
         let (r, effect) = execute(ctx, command, &dir, secs).await?;
         let found = problems(&r.output);
-        let mut text = format!("Commande : {command}\n{}\n", describe(r.end, secs));
+        let mut text = trf!("Commande : {command}\n{}\n", "Command: {command}\n{}\n", describe(r.end, secs));
         if !found.is_empty() {
-            let _ = writeln!(text, "\nEmplacements signalés ({}) :", found.len());
+            let _ = tr_writeln!(text, "\nEmplacements signalés ({}) :", "\nReported locations ({}):", found.len());
             for p in found.iter().take(60) {
                 let _ = writeln!(text, "- {p}");
             }
         }
-        let _ = write!(text, "\nSortie :\n{}", if r.output.trim().is_empty() { "[aucune sortie]" } else { r.output.trim_end() });
+        let _ = tr_write!(text, "\nSortie :\n{}", "\nOutput:\n{}", if r.output.trim().is_empty() { tr!("[aucune sortie]", "[no output]") } else { r.output.trim_end() });
         Ok(ToolOutput { text, failed: r.end != End::Exited(0), effects: vec![effect], signal: None })
     }
 }

@@ -212,11 +212,22 @@ impl Store {
 
     /// Crée l'équipe de départ au premier lancement.
     pub fn seed_agents(&self) -> Result<()> {
-        if self.agents()?.iter().any(|a| a.manager) {
-            return Ok(());
+        let agents = self.agents()?;
+        if agents.iter().any(|a| a.manager) {
+            return self.localize_agents(agents);
         }
         for p in super::profile::defaults() {
             self.save_agent(&p)?;
+        }
+        Ok(())
+    }
+
+    /// Traduit les textes d'origine des agents de départ après un changement de langue.
+    pub fn localize_agents(&self, agents: Vec<Profile>) -> Result<()> {
+        for mut p in agents {
+            if super::profile::localize(&mut p) {
+                self.save_agent(&p)?;
+            }
         }
         Ok(())
     }
@@ -264,7 +275,7 @@ impl Store {
         self.db()
             .query_row(&format!("SELECT {MISSION} FROM missions WHERE id = ?1"), [id], mission)
             .optional()?
-            .ok_or_else(|| AppError::msg("Mission introuvable"))
+            .ok_or_else(|| AppError::msg(tr!("Mission introuvable", "Mission not found")))
     }
 
     pub fn missions(&self) -> Result<Vec<Mission>> {
@@ -357,7 +368,7 @@ impl Store {
     pub fn add_team_memory(&self, agent_id: Option<&str>, author: &str, workspace: Option<&str>, content: &str) -> Result<TeamMemory> {
         let content = content.trim();
         if content.is_empty() || content.chars().count() > 4000 {
-            return Err(AppError::msg("Un souvenir doit contenir entre 1 et 4000 caractères."));
+            return Err(AppError::msg(tr!("Un souvenir doit contenir entre 1 et 4000 caractères.", "A memory must contain between 1 and 4000 characters.")));
         }
         let same = self.list(
             &format!("SELECT {MEMORY} FROM agent_memories WHERE content = ?1 AND agent_id IS ?2 AND workspace IS ?3"),
@@ -410,11 +421,11 @@ impl Store {
         };
         if let Some(id) = agent_id {
             for m in self.team_memories(Some(id))? {
-                consider(format!("mémoire personnelle, {}", &m.created_at[..10]), &m.content, &m.content);
+                consider(trf!("mémoire personnelle, {}", "personal memory, {}", &m.created_at[..10]), &m.content, &m.content);
             }
             if !shared {
                 for t in self.agent_tasks(id, 200)?.iter().filter(|t| t.status == "done" && t.mission_id != except_mission) {
-                    consider(format!("tâche passée « {} »", t.title), &t.result, &format!("{} {}", t.title, t.result));
+                    consider(trf!("tâche passée « {} »", "past task \"{}\"", t.title), &t.result, &format!("{} {}", t.title, t.result));
                 }
             }
         }
@@ -422,11 +433,11 @@ impl Store {
             for m in self.team_memories(None)? {
                 // Une information propre à un projet ne vaut pas pour un autre.
                 if m.workspace.is_none() || m.workspace.as_deref() == workspace {
-                    consider(format!("mémoire partagée, par {}, {}", m.author, &m.created_at[..10]), &m.content, &m.content);
+                    consider(trf!("mémoire partagée, par {}, {}", "shared memory, by {}, {}", m.author, &m.created_at[..10]), &m.content, &m.content);
                 }
             }
             for m in self.missions()?.iter().filter(|m| m.id != except_mission && m.status == "completed") {
-                consider(format!("mission « {} » du {}", m.title, &m.created_at[..10]), &m.result, &format!("{} {}", m.objective, m.result));
+                consider(trf!("mission « {} » du {}", "mission \"{}\" from {}", m.title, &m.created_at[..10]), &m.result, &format!("{} {}", m.objective, m.result));
             }
             let tasks = self.list(
                 &format!("SELECT {TASK} FROM mission_tasks WHERE status = 'done' AND mission_id <> ?1 ORDER BY finished_at DESC LIMIT 400"),
@@ -434,7 +445,7 @@ impl Store {
                 task,
             )?;
             for t in tasks {
-                consider(format!("tâche passée « {} »", t.title), &t.result, &format!("{} {}", t.title, t.result));
+                consider(trf!("tâche passée « {} »", "past task \"{}\"", t.title), &t.result, &format!("{} {}", t.title, t.result));
             }
         }
         found.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
@@ -456,9 +467,9 @@ impl Store {
             .optional()?;
         let current = last.as_ref().map_or(0, |l| l.0);
         if base != current {
-            let who = last.map_or_else(String::new, |l| format!(", publiée par {}", l.1));
-            return Err(AppError::msg(format!(
-                "Conflit : « {name} » est en version {current}{who}. Lis-la avec read_artifact, reprends son contenu, puis publie avec base_version={current}."
+            let who = last.map_or_else(String::new, |l| trf!(", publiée par {}", ", published by {}", l.1));
+            return Err(AppError::msg(trf!(
+                "Conflit : « {name} » est en version {current}{who}. Lis-la avec read_artifact, reprends son contenu, puis publie avec base_version={current}.", "Conflict: \"{name}\" is at version {current}{who}. Read it with read_artifact, start from its content, then publish with base_version={current}."
             )));
         }
         let info = ArtifactInfo {
@@ -501,7 +512,7 @@ impl Store {
                 |r| Ok(Artifact { info: artifact(r)?, content: r.get(7)? }),
             )
             .optional()?
-            .ok_or_else(|| AppError::msg(format!("Document introuvable : {name}")))
+            .ok_or_else(|| AppError::msg(trf!("Document introuvable : {name}", "Document not found: {name}")))
     }
 
     // --- Versions de fichiers
@@ -516,7 +527,7 @@ impl Store {
         let version = match last {
             Some(v) => v + 1,
             None => {
-                tx.execute(insert, params![mission_id, path, 0, "origine", before.flatten(), created_at])?;
+                tx.execute(insert, params![mission_id, path, 0, tr!("origine", "original"), before.flatten(), created_at])?;
                 1
             }
         };
@@ -537,6 +548,6 @@ impl Store {
                 |r| r.get(0),
             )
             .optional()?
-            .ok_or_else(|| AppError::msg("Version introuvable"))
+            .ok_or_else(|| AppError::msg(tr!("Version introuvable", "Version not found")))
     }
 }

@@ -108,20 +108,20 @@ pub struct ModelInfo {
 pub enum ProviderError {
     #[error("{0}")]
     NotConfigured(String),
-    #[error("Clé API refusée par le fournisseur : {0}")]
+    #[error("{p}{0}", p = tr!("Clé API refusée par le fournisseur : ", "API key refused by the provider: "))]
     Auth(String),
-    #[error("Limite d'utilisation atteinte : {message}")]
+    #[error("{p}{message}", p = tr!("Limite d'utilisation atteinte : ", "Usage limit reached: "))]
     RateLimited { message: String, retry_after: Option<Duration> },
-    #[error("Connexion impossible : {0}")]
+    #[error("{p}{0}", p = tr!("Connexion impossible : ", "Could not connect: "))]
     Network(String),
-    #[error("Réponse interrompue : {0}")]
+    #[error("{p}{0}", p = tr!("Réponse interrompue : ", "Response interrupted: "))]
     Stream(String),
     /// Le raisonnement signé ne correspond plus à l'historique : il faut le retirer puis réessayer.
-    #[error("Historique de raisonnement refusé : {0}")]
+    #[error("{p}{0}", p = tr!("Historique de raisonnement refusé : ", "Reasoning history refused: "))]
     StaleReasoning(String),
-    #[error("Conversation trop longue pour ce modèle : {0}")]
+    #[error("{p}{0}", p = tr!("Conversation trop longue pour ce modèle : ", "Conversation too long for this model: "))]
     ContextTooLong(String),
-    #[error("Erreur {status} du fournisseur : {message}")]
+    #[error("{p} {status}{s}: {message}", p = tr!("Erreur", "Provider error"), s = tr!(" du fournisseur", ""))]
     Api { status: u16, message: String },
 }
 
@@ -166,12 +166,12 @@ pub fn build(
     let info = crate::config::providers()
         .into_iter()
         .find(|p| p.id == provider)
-        .ok_or_else(|| ProviderError::NotConfigured(format!("Fournisseur inconnu : {provider}")))?;
+        .ok_or_else(|| ProviderError::NotConfigured(trf!("Fournisseur inconnu : {provider}", "Unknown provider: {provider}")))?;
     let base = settings.base_url(provider);
     let key = key.filter(|k| !k.trim().is_empty());
     if info.needs_key && key.is_none() {
-        return Err(ProviderError::NotConfigured(format!(
-            "Aucune clé API pour {}. Ajoutez-la dans Paramètres > Modèles IA.",
+        return Err(ProviderError::NotConfigured(trf!(
+            "Aucune clé API pour {}. Ajoutez-la dans Paramètres > Modèles IA.", "No API key for {}. Add one in Settings > AI models.",
             info.name
         )));
     }
@@ -201,7 +201,7 @@ pub(crate) fn network(e: reqwest::Error) -> ProviderError {
     // `without_url` : certaines URL peuvent contenir des informations sensibles.
     let e = e.without_url();
     if e.is_timeout() {
-        return ProviderError::Network("délai dépassé".into());
+        return ProviderError::Network(tr!("délai dépassé", "timed out").into());
     }
     let mut msg = e.to_string();
     let mut src = std::error::Error::source(&e);
@@ -235,7 +235,7 @@ pub(crate) fn error_message(body: &str) -> String {
         e.as_str().or_else(|| e.get("message").and_then(Value::as_str)).map(str::to_string)
     });
     let msg = parsed.unwrap_or_else(|| body.trim().to_string());
-    if msg.is_empty() { "aucun détail".into() } else { msg.chars().take(600).collect() }
+    if msg.is_empty() { tr!("aucun détail", "no details").into() } else { msg.chars().take(600).collect() }
 }
 
 pub(crate) fn classify(status: u16, message: String, retry_after: Option<Duration>) -> ProviderError {
@@ -263,7 +263,7 @@ pub(crate) fn classify(status: u16, message: String, retry_after: Option<Duratio
 /// Lit une liste de modèles au format `{ "data": [{ "id", ... }] }`.
 pub(crate) async fn models_from(resp: reqwest::Response, name_key: &str) -> Result<Vec<ModelInfo>, ProviderError> {
     let v: Value = check(resp).await?.json().await.map_err(network)?;
-    let list = v["data"].as_array().ok_or_else(|| ProviderError::Stream("liste de modèles illisible".into()))?;
+    let list = v["data"].as_array().ok_or_else(|| ProviderError::Stream(tr!("liste de modèles illisible", "unreadable model list").into()))?;
     Ok(list
         .iter()
         .filter_map(|m| {

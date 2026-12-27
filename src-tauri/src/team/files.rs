@@ -120,11 +120,11 @@ impl FileGuard for AgentFiles {
         let shown = paths::display(root, &path);
         let known = self.shared.seen.lock().unwrap().get(&(self.agent.clone(), shown.clone())).copied();
         match known {
-            None => Err(format!("Conflit évité : {shown} existe déjà et tu ne l'as pas lu. Lis-le avec read_file avant de le remplacer.")),
+            None => Err(trf!("Conflit évité : {shown} existe déjà et tu ne l'as pas lu. Lis-le avec read_file avant de le remplacer.", "Conflict avoided: {shown} already exists and you have not read it. Read it with read_file before replacing it.")),
             Some(d) if Some(d) != digest(&path) => {
                 let who = self.shared.last_author.lock().unwrap().get(&shown).cloned();
-                let who = who.filter(|w| *w != self.agent).map_or_else(String::new, |w| format!(" par {w}"));
-                Err(format!("Conflit : {shown} a été modifié{who} depuis ta dernière lecture. Relis-le et intègre ces changements avant d'écrire."))
+                let who = who.filter(|w| *w != self.agent).map_or_else(String::new, |w| trf!(" par {w}", " by {w}"));
+                Err(trf!("Conflit : {shown} a été modifié{who} depuis ta dernière lecture. Relis-le et intègre ces changements avant d'écrire.", "Conflict: {shown} was modified{who} since you last read it. Read it again and include those changes before writing."))
             }
             _ => Ok(()),
         }
