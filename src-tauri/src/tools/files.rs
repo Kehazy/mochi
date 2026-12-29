@@ -77,7 +77,10 @@ fn write_assessment(root: &Path, path: &Path, old: Option<&str>, new: &str) -> A
     let (diff, added, removed) = diff(&shown, old.unwrap_or(""), new);
     let git = paths::is_git_internal(root, path);
     let secret = paths::is_secret_file(path);
-    let reason = if git {
+    let own = paths::is_own_code(path);
+    let reason = if own {
+        paths::own_code_reason()
+    } else if git {
         tr!("Les fichiers internes de Git peuvent exécuter du code.", "Git's internal files can execute code.")
     } else if secret {
         tr!("Ce fichier contient probablement des secrets.", "This file probably contains secrets.")
@@ -86,7 +89,7 @@ fn write_assessment(root: &Path, path: &Path, old: Option<&str>, new: &str) -> A
     } else {
         tr!("Un nouveau fichier sera créé.", "A new file will be created.")
     };
-    let risk = if git || secret { Risk::Critical } else { Risk::Sensitive };
+    let risk = if git || secret || own { Risk::Critical } else { Risk::Sensitive };
     let mut a = Assessment::ask(risk, reason, Preview::Diff { path: shown, diff, added, removed });
     if risk == Risk::Sensitive {
         a = a.grant("write");
@@ -406,15 +409,18 @@ impl Tool for MoveFile {
         let git = [&from, &to].iter().any(|p| paths::is_git_internal(root, p));
         // Un secret se reconnaît à son nom : renommé, il pourrait être lu sans confirmation.
         let secret = [&from, &to].iter().any(|p| paths::is_secret_file(p));
+        let own = [&from, &to].iter().any(|p| paths::is_own_code(p));
         let text = format!("{} → {}", paths::display(root, &from), paths::display(root, &to));
-        let reason = if git {
+        let reason = if own {
+            paths::own_code_reason()
+        } else if git {
             tr!("Les fichiers internes de Git peuvent exécuter du code.", "Git's internal files can execute code.")
         } else if secret {
             tr!("Cet élément contient probablement des secrets. Sous un autre nom, il pourrait être lu sans vous demander.", "This item probably contains secrets. Under another name, it could be read without asking you.")
         } else {
             tr!("Le fichier changera d'emplacement.", "The file will change location.")
         };
-        let critical = git || secret;
+        let critical = git || secret || own;
         let risk = if critical { Risk::Critical } else { Risk::Sensitive };
         let a = Assessment::ask(risk, reason, Preview::Text { text });
         Ok(if critical { a } else { a.grant("move") })

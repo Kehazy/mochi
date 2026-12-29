@@ -203,6 +203,7 @@ pub async fn rig(replies: Vec<Reply>, tweak: impl FnOnce(&mut Settings)) -> Rig 
         settings.models.insert(p.into(), "modele-test".into());
     }
     settings.models.insert("anthropic".into(), "claude-opus-5-6".into());
+    settings.self_review = false;
     tweak(&mut settings);
     settings.validate().unwrap();
     store.save_settings(&settings).unwrap();

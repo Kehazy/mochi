@@ -199,6 +199,7 @@ impl Store {
             tx.pragma_update(None, "user_version", VERSION)?;
             tx.commit()?;
         }
+        db.execute_batch(include_str!("../../../database/learning.sql"))?;
         // Une tâche encore « running » au démarrage a été coupée par la fermeture de l'application.
         db.execute("UPDATE runs SET status = 'interrupted', finished_at = ?1 WHERE status = 'running'", [now()])?;
         db.execute("UPDATE missions SET status = 'interrupted', finished_at = ?1 WHERE status = 'running'", [now()])?;
@@ -274,6 +275,7 @@ impl Store {
 
     pub fn delete_conversation(&self, id: &str) -> Result<()> {
         self.db().execute("DELETE FROM conversations WHERE id = ?1", [id])?;
+        self.db().execute("DELETE FROM reviews WHERE source_id = ?1", [id])?;
         Ok(())
     }
 
@@ -422,6 +424,11 @@ impl Store {
         )
     }
 
+    /// Actions d'une tâche, ou d'une mission entière.
+    pub(crate) fn run_actions(&self, run_id: &str) -> Result<Vec<ActionRow>> {
+        self.list(&format!("SELECT {ACTION} FROM actions WHERE run_id = ?1 ORDER BY created_at, rowid"), [run_id], action_row)
+    }
+
     pub fn recent_actions(&self, limit: u32) -> Result<Vec<ActionRow>> {
         self.list(&format!("SELECT {ACTION} FROM actions ORDER BY created_at DESC, rowid DESC LIMIT ?1"), [limit], action_row)
     }
@@ -433,10 +440,10 @@ impl Store {
         if content.is_empty() || content.chars().count() > 2000 {
             return Err(AppError::msg(tr!("Un souvenir doit contenir entre 1 et 2000 caractères.", "A memory must contain between 1 and 2000 characters.")));
         }
-        if !["preference", "fact", "project"].contains(&kind) {
-            return Err(AppError::msg(tr!("Type de souvenir inconnu : preference, fact ou project.", "Unknown memory type: preference, fact or project.")));
+        if !["preference", "fact", "project", "correction", "lesson", "rule"].contains(&kind) {
+            return Err(AppError::msg(tr!("Type de souvenir inconnu.", "Unknown memory type.")));
         }
-        let workspace = if kind == "project" { workspace } else { None };
+        let workspace = if matches!(kind, "project" | "lesson") { workspace } else { None };
         let same = self.list(
             &format!("SELECT {MEMORY} FROM memories WHERE content = ?1 AND workspace IS ?2"),
             params![content, workspace],
@@ -479,12 +486,12 @@ impl Store {
         )
     }
 
-    /// Souvenirs généraux, plus ceux du projet ouvert.
+    /// Souvenirs généraux, plus ceux du projet ouvert. Les leçons sont choisies selon la demande : voir `lessons_for`.
     pub fn relevant_memories(&self, workspace: Option<&str>) -> Result<Vec<Memory>> {
         self.list(
             &format!(
-                "SELECT {MEMORY} FROM memories WHERE workspace IS NULL OR workspace = ?1 \
-                 ORDER BY (kind = 'preference') DESC, created_at DESC LIMIT 60"
+                "SELECT {MEMORY} FROM memories WHERE kind <> 'lesson' AND (workspace IS NULL OR workspace = ?1) \
+                 ORDER BY (kind IN ('preference', 'correction', 'rule')) DESC, created_at DESC LIMIT 60"
             ),
             [workspace.unwrap_or("")],
             memory_row,

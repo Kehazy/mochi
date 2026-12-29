@@ -6,6 +6,7 @@ use crate::{
     error::{AppError, Result},
     events::{AgentEvent, EventSink},
     executor::{Executor, RunState},
+    learn::Work,
     mcp::Hub,
     memory::{now, MessageRow, RunRow, Store},
     providers::{self, Block, ChatRequest, Completion, Delta, Picture, ProviderError, Role, StopReason, ToolSpec, Usage},
@@ -190,6 +191,9 @@ impl Agent {
             if let Some(c) = brain::context(&store, &settings, workspace.as_deref(), &history)? {
                 blocks.insert(0, Block::Context { text: c });
             }
+            if let Some(c) = brain::lessons(&store, &settings, workspace.as_deref(), text, &history)? {
+                blocks.insert(0, Block::Context { text: c });
+            }
             let known: HashSet<String> = history
                 .iter()
                 .filter(|m| m.role == Role::User)
@@ -228,6 +232,7 @@ impl Agent {
         self.exec.emit(conversation_id, AgentEvent::Message { message });
 
         let (agent, mut row) = (self.clone(), run.clone());
+        let (request, chosen) = (text.to_string(), settings.clone());
         tokio::spawn(async move {
             let conv = state.conversation_id.clone();
             let (a, mut r) = (agent.clone(), row.clone());
@@ -255,9 +260,31 @@ impl Agent {
                 agent.exec.emit(&conv, AgentEvent::Notice { text: trf!("Fin de tâche non enregistrée. {e}", "The end of the task was not saved. {e}") });
             }
             agent.active.lock().unwrap().remove(&conv);
-            agent.exec.emit(&conv, AgentEvent::RunFinished { run: row });
+            agent.exec.emit(&conv, AgentEvent::RunFinished { run: row.clone() });
+            if let Ok(work) = agent.work_of(&row, request) {
+                agent.review(chosen, work);
+            }
         });
         Ok(run)
+    }
+
+    /// Ce que l'application a enregistré d'une tâche terminée, pour en faire le bilan.
+    fn work_of(&self, run: &RunRow, request: String) -> Result<Work> {
+        let store = &self.exec.store;
+        let conv = store.conversation(&run.conversation_id)?;
+        let messages = store.messages(&run.conversation_id)?;
+        let last = messages.iter().rev().find(|m| m.role == Role::Assistant && m.run_id.as_deref() == Some(run.id.as_str()));
+        let said: String = last.into_iter().flat_map(|m| m.blocks.iter()).filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect();
+        Ok(Work {
+            source: "run",
+            source_id: conv.id,
+            title: conv.title,
+            request,
+            outcome: run.status.clone(),
+            report: run.error.clone().unwrap_or(said),
+            workspace: conv.workspace,
+            actions: store.run_actions(&run.id)?,
+        })
     }
 
     fn max_steps(&self) -> u32 {

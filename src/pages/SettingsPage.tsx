@@ -328,7 +328,7 @@ function Mcp() {
   );
 }
 
-const kinds = { preference: tr("Préférence", "Preference"), fact: tr("Fait", "Fact"), project: tr("Projet", "Project") };
+const kinds = { preference: tr("Préférence", "Preference"), fact: tr("Fait", "Fact"), project: tr("Projet", "Project"), correction: tr("Correction", "Correction"), lesson: tr("Leçon", "Lesson"), rule: tr("Consigne", "Rule") };
 
 function MemoryTab() {
   const { boot, saveSettings, fail } = useApp();
@@ -354,6 +354,7 @@ function MemoryTab() {
       >
         <Select className="max-w-36" value={kind} aria-label={tr("Type de souvenir", "Type of memory")} onChange={(e) => setKind(e.target.value)}>
           <option value="preference">{tr("Préférence", "Preference")}</option>
+          <option value="correction">{tr("Correction", "Correction")}</option>
           <option value="fact">{tr("Fait", "Fact")}</option>
         </Select>
         <Input value={content} onChange={(e) => setContent(e.target.value)} placeholder={tr("Par exemple : je préfère TypeScript", "For example: I prefer TypeScript")} aria-label={tr("Nouveau souvenir", "New memory")} />

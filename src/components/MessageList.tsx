@@ -5,6 +5,7 @@ import { pictureUrl } from "../services/image";
 import type { Session } from "../services/session";
 import type { Action, Message, Run } from "../services/types";
 import { ActionItem } from "./ActionItem";
+import { Correct } from "./Correct";
 import { Markdown } from "./Markdown";
 import { Mochi, type Mood } from "./Mochi";
 import { Button, IconButton } from "./ui";
@@ -72,6 +73,7 @@ export function MessageList({ session }: { session: Session }) {
   const actions = useMemo(() => new Map(session.actions.map((a) => [a.tool_use_id, a])), [session.actions]);
   const visible = session.messages.filter((m) => m.role === "assistant" || m.blocks.some((b) => b.type === "text" || b.type === "image"));
   const last = session.runs.at(-1);
+  const remembers = useApp((s) => s.boot!.settings.memory_enabled && s.boot!.settings.plugins.memory?.enabled !== false);
 
   const toEnd = () => box.current?.scrollTo({ top: box.current.scrollHeight });
   useEffect(() => {
@@ -119,6 +121,7 @@ export function MessageList({ session }: { session: Session }) {
           )}
           {session.notice && <p className="text-[13px] text-warn">{session.notice}</p>}
           {!session.running && last && <RunEnd run={last} />}
+          {!session.running && last?.status === "completed" && remembers && <Correct key={last.id} />}
         </div>
       </div>
       {away && (

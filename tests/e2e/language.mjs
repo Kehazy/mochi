@@ -51,6 +51,9 @@ try {
     await has(text);
     await check(tab.toLowerCase().replace(" ", "-"));
   }
+  await click("Learning");
+  await has("No reviews yet.");
+  await check("learning");
   await click("Action log");
   await has("No actions yet.");
   await check("journal");

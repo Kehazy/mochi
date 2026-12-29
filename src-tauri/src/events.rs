@@ -27,6 +27,8 @@ pub enum AgentEvent {
     Notice { text: String },
     Workspace { path: String },
     RunFinished { run: RunRow },
+    /// Un bilan vient d'être fait. `proposals` : nombre de propositions à valider.
+    Learned { proposals: usize },
     TeamMission { mission: Mission },
     TeamTask { task: Task },
     TeamMessage { message: TeamMessage },

@@ -35,6 +35,7 @@ export interface Settings {
   ollama_num_ctx: number;
   command_timeout_secs: number;
   memory_enabled: boolean;
+  self_review: boolean;
   search_engine: "duckduckgo" | "brave" | "tavily";
   plugins: Record<string, { enabled: boolean; policy: Policy }>;
   connectors: Connector[];
@@ -204,7 +205,7 @@ export interface Detail {
 
 export interface Memory {
   id: string;
-  kind: "preference" | "fact" | "project";
+  kind: "preference" | "fact" | "project" | "correction" | "lesson" | "rule";
   content: string;
   workspace: string | null;
   created_at: string;
@@ -226,7 +227,8 @@ export type AgentEvent =
   | { type: "approval_resolved"; approval_id: string }
   | { type: "notice"; text: string }
   | { type: "workspace"; path: string }
-  | { type: "run_finished"; run: Run };
+  | { type: "run_finished"; run: Run }
+  | { type: "learned"; proposals: number };
 
 export interface Profile {
   id: string;
@@ -286,6 +288,41 @@ export interface TeamMessage {
   content: string;
   task_id: string | null;
   created_at: string;
+}
+
+/** Proposition de MOCHI : sans effet tant qu'elle n'est pas acceptée. */
+export interface Proposal {
+  id: string;
+  kind: "lesson" | "rule";
+  content: string;
+  reason: string;
+  origin: string;
+  workspace: string | null;
+  created_at: string;
+}
+
+export interface Review {
+  id: string;
+  source: "run" | "mission";
+  title: string;
+  outcome: string;
+  went_well: string[];
+  went_wrong: string[];
+  tokens: number;
+  created_at: string;
+}
+
+export interface StudiedDocument {
+  id: string;
+  title: string;
+  source: string;
+  created_at: string;
+}
+
+export interface Learning {
+  proposals: Proposal[];
+  reviews: Review[];
+  documents: StudiedDocument[];
 }
 
 export interface TeamMemory {

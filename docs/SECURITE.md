@@ -8,6 +8,8 @@
 - **Web** : adresses locales et privées refusées, même après redirection ou résolution DNS. Une adresse qui ne vient ni de l'utilisateur ni d'une recherche demande un accord, car elle pourrait transporter des données.
 - **Connecteurs** : le secret n'est envoyé qu'à l'adresse déclarée. Changer l'adresse supprime le secret.
 - **Serveurs MCP** : seul l'utilisateur en ajoute, dans les réglages. Un outil que le serveur n'annonce pas en lecture seule demande un accord à chaque appel, avec le contenu exact, même en mode automatique. Le secret est donné au serveur, jamais au modèle. Un appel n'est jamais relancé automatiquement.
+- **Apprentissage** : une leçon ou une consigne proposée par un bilan ne sert qu'après un accord, car le travail jugé a pu contenir une page piégée. Exception : si le plugin Mémoire est en mode automatique, les leçons sont retenues sans demander ; les consignes attendent toujours. Un bilan envoie au fournisseur la demande, le compte rendu et la liste des actions, secrets masqués.
+- **Code de MOCHI** : écrire, déplacer ou lancer une commande dans son code source, son dossier d'installation ou ses données demande un accord à chaque fois, même en mode automatique.
 - **Ordinateur** : seules des adresses http(s) et des applications du menu Démarrer peuvent être ouvertes, sans argument.
 - **Contrôle de l'écran** : désactivé par défaut. Chaque application se débloque par un accord, même en mode automatique, et chaque texte tapé en demande un, montré en entier. MOCHI ne voit ni ne pilote sa propre fenêtre, les terminaux et les gestionnaires de mots de passe. Il refuse de taper dans un champ de mot de passe et de taper un numéro de carte. Ctrl+Alt+S arrête tout ; si ce raccourci est pris, le contrôle est refusé.
 - **Notifications** : elles affichent l'intitulé de l'action ou le titre de la tâche, secrets masqués. Elles se désactivent dans Paramètres > Général.
@@ -40,4 +42,5 @@
 - Les fichiers modifiés par une commande ne sont pas versionnés.
 - Une page ou un fichier peut contenir des instructions piégées. La consigne demande de les ignorer, mais la vraie protection reste la confirmation. Le mode automatique la retire.
 - Le contenu lu par l'agent et les images jointes sont envoyés au fournisseur choisi. Les métadonnées des images (lieu, appareil) sont retirées. Avec Ollama, il reste sur la machine.
-- La base (`%LOCALAPPDATA%\app.mochi.desktop\mochi.db`) contient les conversations et le journal en clair.
+- La base (`%LOCALAPPDATA%\app.mochi.desktop\mochi.db`) contient les conversations, le journal et le texte des documents étudiés en clair.
+- La protection du code de MOCHI ne reconnaît une commande qu'à son dossier ou aux chemins qu'elle nomme. Une commande qui les cache, lancée d'ailleurs en mode automatique, ne serait pas repérée.

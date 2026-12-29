@@ -4,6 +4,7 @@ use crate::{
     agent::Agent,
     config::{self, PluginSettings, ProviderInfo, Settings, TeamLimits},
     error::{AppError, Result},
+    learn::{documents, Document, Proposal, Review},
     mcp::RemoteTool,
     memory::{ActionRow, Conversation, Memory, MessageRow, ProjectTask, RunRow, Store},
     providers::{ModelInfo, Picture},
@@ -301,6 +302,59 @@ pub async fn update_memory(state: App<'_>, id: String, content: String) -> Resul
 #[tauri::command]
 pub async fn delete_memory(state: App<'_>, id: String) -> Result<bool> {
     state.store.delete_memory(&id)
+}
+
+#[derive(Serialize)]
+pub struct Learning {
+    proposals: Vec<Proposal>,
+    reviews: Vec<Review>,
+    documents: Vec<Document>,
+}
+
+#[tauri::command]
+pub async fn learning(state: App<'_>) -> Result<Learning> {
+    Ok(Learning { proposals: state.store.proposals()?, reviews: state.store.reviews()?, documents: state.store.documents()? })
+}
+
+/// `content` : texte accepté, que l'utilisateur a pu corriger.
+#[tauri::command]
+pub async fn decide_proposal(state: App<'_>, id: String, accept: bool, content: String) -> Result<()> {
+    state.store.decide(&id, accept, Some(&content)).map(|_| ())
+}
+
+#[tauri::command]
+pub async fn delete_review(state: App<'_>, id: String) -> Result<()> {
+    state.store.delete_review(&id)
+}
+
+/// Fait choisir des documents et les étudie. Renvoie ceux qui n'ont pas pu l'être, avec la raison.
+#[tauri::command]
+pub async fn pick_documents(app: AppHandle, state: App<'_>) -> Result<Vec<String>> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().set_title(tr!("Choisir des documents à étudier", "Choose documents to study")).add_filter("Documents", documents::EXTENSIONS).pick_files(move |p| {
+        let _ = tx.send(p);
+    });
+    let store = state.store.clone();
+    let files = rx.await.ok().flatten().unwrap_or_default();
+    // La lecture d'un gros PDF ne doit pas bloquer le moteur.
+    let study = move || {
+        let mut failed = vec![];
+        for file in files {
+            let Ok(path) = file.into_path() else { continue };
+            let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let done = documents::extract(&path).and_then(|text| store.add_document(&title, &path.to_string_lossy(), &text).map_err(|e| e.to_string()));
+            if let Err(e) = done {
+                failed.push(trf!("{title} : {e}", "{title}: {e}"));
+            }
+        }
+        failed
+    };
+    tokio::task::spawn_blocking(study).await.map_err(|e| AppError::msg(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn delete_document(state: App<'_>, id: String) -> Result<()> {
+    state.store.delete_document(&id)
 }
 
 #[tauri::command]

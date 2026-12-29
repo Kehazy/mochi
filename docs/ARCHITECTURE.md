@@ -16,6 +16,7 @@ src-tauri/src/
   commands.rs        Points d'entrée appelés par l'interface
   events.rs          Évènements temps réel
   update.rs          Mises à jour signées, depuis GitHub
+  learn/             Bilans, propositions à valider, documents étudiés
 database/schema.sql  Schéma SQLite
 config/              Fournisseurs et consigne système
 tests/               Tests d'intégration et de bout en bout
@@ -53,6 +54,8 @@ Déroulement :
 5. `finish_mission` n'est accepté que si aucune tâche n'est ouverte.
 
 Reprise (`Team::resume`) : une mission arrêtée, coupée ou en échec garde ses tâches terminées. Celles qui étaient en cours ou à venir passent à `interrupted`, puis redémarrent avec le fil de leur agent. Les accords donnés ne sont pas conservés.
+
+Bilan (`learn::review`) : après une mission, ou une tâche en échec, avec une action ratée ou refusée, ou d'au moins 8 actions, une requête sans outil juge le travail à partir du journal. Elle propose des leçons et une consigne, enregistrées dans `proposals`. Acceptées, elles deviennent des souvenirs : les consignes et corrections accompagnent chaque demande, les leçons seulement celles qui leur ressemblent. Les tables de `database/learning.sql` s'ajoutent sans changer la version de la base.
 
 Garde-fous : 12 messages au plus entre deux agents sans progrès, message identique refusé, 60 tâches par mission, relances limitées quand plus personne n'avance, limites de jetons et de durée. L'attente d'une confirmation ne compte pas dans la durée.
 

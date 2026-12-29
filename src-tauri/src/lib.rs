@@ -11,6 +11,7 @@ pub mod error;
 pub mod events;
 pub mod executor;
 pub mod mcp;
+pub mod learn;
 pub mod memory;
 pub mod notify;
 pub mod planner;
@@ -133,6 +134,11 @@ pub fn run() {
             commands::add_memory,
             commands::update_memory,
             commands::delete_memory,
+            commands::learning,
+            commands::decide_proposal,
+            commands::delete_review,
+            commands::pick_documents,
+            commands::delete_document,
             commands::list_actions,
             commands::open_link,
             commands::team_overview,

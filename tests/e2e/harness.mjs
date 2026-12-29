@@ -9,7 +9,7 @@ import path from "node:path";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `reply(body)` renvoie `{ text, calls, hang, delay }` au format simplifié. */
-export async function launch(exe, shots, reply, { env = () => ({}), route = () => undefined } = {}) {
+export async function launch(exe, shots, reply, { env = () => ({}), route = () => undefined, review = "{}" } = {}) {
 fs.mkdirSync(shots, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-e2e-"));
 let turn = 0;
@@ -22,7 +22,9 @@ const server = http.createServer((req, res) => {
   }
   let raw = "";
   req.setEncoding("utf8").on("data", (d) => (raw += d)).on("end", async () => {
-    const step = reply(JSON.parse(raw)) ?? { text: "Fin du scénario." };
+    const body = JSON.parse(raw);
+    const reviewing = /bilan d'un travail terminé|You review finished work/.test(JSON.stringify(body.system ?? ""));
+    const step = (reviewing ? { text: review } : reply(body)) ?? { text: "Fin du scénario." };
     const n = ++turn;
     if (step.delay) await sleep(step.delay);
     res.setHeader("content-type", "text/event-stream");

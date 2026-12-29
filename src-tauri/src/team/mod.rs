@@ -9,6 +9,7 @@ mod tools;
 
 pub use mission::Team;
 pub use profile::Profile;
+pub(crate) use store::words;
 pub use store::{Artifact, ArtifactInfo, FileVersion, Mission, Recalled, Task, TeamMemory, TeamMessage};
 
 use serde::Serialize;

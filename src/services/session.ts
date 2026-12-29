@@ -83,6 +83,9 @@ export function reduce(s: Session, e: AgentEvent): Session {
         approvals: [],
         runs: upsert(s.runs, e.run),
       };
+    // Traité par useApp : une conversation ouverte ne change pas.
+    case "learned":
+      return s;
   }
 }
 

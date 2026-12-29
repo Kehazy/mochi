@@ -131,7 +131,7 @@ impl Tool for WebSearch {
 }
 
 /// Texte lisible d'une page : titres, paragraphes, listes et code, sans navigation ni scripts.
-fn readable(html: &str) -> String {
+pub(crate) fn readable(html: &str) -> String {
     fn walk(e: ElementRef, out: &mut String) {
         for child in e.children() {
             match child.value() {

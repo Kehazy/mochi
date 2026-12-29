@@ -201,7 +201,7 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 /// Mots utiles d'une recherche : assez longs pour être discriminants.
-fn words(query: &str) -> Vec<String> {
+pub(crate) fn words(query: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for w in query.to_lowercase().split(|c: char| !c.is_alphanumeric()) {
         if w.chars().count() >= 4 && !out.iter().any(|o| o == w) {
@@ -303,6 +303,7 @@ impl Store {
         let tx = db.transaction()?;
         tx.execute("DELETE FROM conversations WHERE mission_id = ?1", [id])?;
         tx.execute("DELETE FROM missions WHERE id = ?1", [id])?;
+        tx.execute("DELETE FROM reviews WHERE source_id = ?1", [id])?;
         tx.commit()?;
         Ok(())
     }
@@ -455,8 +456,14 @@ impl Store {
                     consider(trf!("mémoire partagée, par {}, {}", "shared memory, by {}, {}", m.author, &m.created_at[..10]), &m.content, &m.content);
                 }
             }
-            for m in missions.iter().filter(|m| m.status == "completed") {
-                consider(trf!("mission « {} » du {}", "mission \"{}\" from {}", m.title, &m.created_at[..10]), &m.result, &format!("{} {}", m.objective, m.result));
+            for m in &missions {
+                let source = match m.status.as_str() {
+                    "completed" => trf!("mission « {} » du {}", "mission \"{}\" from {}", m.title, &m.created_at[..10]),
+                    // Un échec évite de reprendre la même impasse.
+                    "failed" | "limit" => trf!("mission « {} » du {}, non aboutie", "mission \"{}\" from {}, not completed", m.title, &m.created_at[..10]),
+                    _ => continue,
+                };
+                consider(source, &m.result, &format!("{} {}", m.objective, m.result));
             }
             let tasks = self.list(
                 &format!("SELECT {TASK} FROM mission_tasks WHERE status = 'done' AND mission_id <> ?1 \

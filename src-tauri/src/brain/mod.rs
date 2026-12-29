@@ -37,12 +37,39 @@ pub fn context(store: &Store, settings: &Settings, workspace: Option<&str>, hist
                 let _ = writeln!(c, "- [{}] ({}) {}", m.id, m.kind, m.content);
             }
         }
+        let documents = store.documents()?;
+        if !documents.is_empty() {
+            c += tr!("Documents étudiés, à consulter avec search_knowledge :\n", "Studied documents, to be searched with search_knowledge:\n");
+            for d in documents.iter().take(20) {
+                let _ = writeln!(c, "- {}", d.title);
+            }
+            if documents.len() > 20 {
+                let _ = tr_writeln!(c, "- et {} autres", "- and {} others", documents.len() - 20);
+            }
+        }
     }
     let last = history.iter().rev().flat_map(|m| m.blocks.iter()).find_map(|b| match b {
         Block::Context { text } if is_app_context(text) => Some(text.as_str()),
         _ => None,
     });
     Ok((last != Some(c.as_str())).then_some(c))
+}
+
+/// Leçons proches de la demande, sauf celles déjà données dans cette conversation.
+pub fn lessons(store: &Store, settings: &Settings, workspace: Option<&str>, request: &str, history: &[MessageRow]) -> crate::error::Result<Option<String>> {
+    if !settings.memory_enabled || !settings.plugin("memory").enabled {
+        return Ok(None);
+    }
+    let given = |id: &str| {
+        let mark = format!("- [{id}] ");
+        history.iter().flat_map(|m| m.blocks.iter()).any(|b| matches!(b, Block::Context { text } if text.contains(&mark)))
+    };
+    let mut out = String::new();
+    for m in store.lessons_for(workspace, request, 6)?.iter().filter(|m| !given(&m.id)) {
+        let _ = writeln!(out, "- [{}] {}", m.id, m.content);
+    }
+    let title = tr!("[Leçons retenues de travaux passés, à vérifier avant de s'y fier]\n", "[Lessons learned from past work, to be checked before relying on them]\n");
+    Ok((!out.is_empty()).then(|| format!("{title}{out}")))
 }
 
 /// Contexte écrit par `context`, ou présentation de la mission à un agent d'équipe.

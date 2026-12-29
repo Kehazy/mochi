@@ -1,4 +1,4 @@
-import { Download, Pencil, Plus, ScrollText, Search, Settings, Trash2, Users } from "lucide-react";
+import { Download, GraduationCap, Pencil, Plus, ScrollText, Search, Settings, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useApp } from "../hooks/useApp";
 import { useTeam } from "../hooks/useTeam";
@@ -66,7 +66,7 @@ function Item({ c }: { c: Conversation }) {
 }
 
 export function Sidebar() {
-  const { conversations, query, view, boot, refresh, startNew, show, update } = useApp();
+  const { conversations, query, view, boot, refresh, startNew, show, update, proposals } = useApp();
   const missions = useTeam((s) => s.running.length);
   const waiting = useTeam((s) => Object.values(s.waiting).some((n) => n > 0));
   const groups = useMemo(() => {
@@ -117,6 +117,10 @@ export function Sidebar() {
               {waiting ? tr("Accord demandé", "Approval needed") : tr(`${missions} en cours`, `${missions} running`)}
             </span>
           )}
+        </button>
+        <button type="button" className={link(view === "learning")} onClick={() => show("learning")}>
+          <GraduationCap size={16} /> {tr("Apprentissage", "Learning")}
+          {proposals > 0 && <span className="ml-auto text-xs text-warn">{tr(`${proposals} à valider`, `${proposals} to approve`)}</span>}
         </button>
         <button type="button" className={link(view === "journal")} onClick={() => show("journal")}><ScrollText size={16} /> {tr("Journal des actions", "Action log")}</button>
         <button type="button" className={link(view === "settings")} onClick={() => show("settings")}>

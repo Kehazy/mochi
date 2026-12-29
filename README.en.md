@@ -73,6 +73,8 @@ For a team mission, open **Team** and choose a shared folder. A stopped or inter
 
 **Providers:** Anthropic, OpenAI, xAI, OpenRouter, Groq, and Ollama locally, without a key, with a model that supports tools.
 
+**Learning:** MOCHI keeps your corrections, reviews difficult work and studies your documents (PDF, .docx, text). The **Learning** page shows what it suggests: nothing applies before you approve it, and it never touches its own code without asking you.
+
 **Screen control:** turn it on in **Settings > Plugins**. MOCHI looks at a window, clicks and types in it for you, with your approval for each application and each text. **Ctrl+Alt+S** stops everything. It needs a model that reads images.
 
 **MCP servers:** in **Settings > MCP servers**, add a program or an address to give MOCHI new tools. For a team, tick the server in the profile of each agent that should use it. Anything sent requires approval.

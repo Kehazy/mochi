@@ -141,7 +141,7 @@ impl Tool for TeamTool {
             ),
             Kind::Recall => (
                 "team_recall",
-                tr!("Cherche dans ta mémoire, la mémoire de l'équipe et les missions passées.", "Searches your memory, the team's memory and past missions."),
+                tr!("Cherche dans ta mémoire, la mémoire de l'équipe, les missions passées, les leçons retenues et les documents étudiés.", "Searches your memory, the team's memory, past missions, lessons learned and studied documents."),
                 json!({"type": "object", "required": ["query"], "properties": {"query": {"type": "string", "description": tr!("Mots clés", "Keywords")}}}),
             ),
             Kind::Update => (
@@ -253,6 +253,10 @@ impl Tool for TeamTool {
                 let found = store
                     .recall_team(personal, me.shared_memory, live.workspace.as_deref(), s(i, "query"), &live.id, 12)
                     .map_err(|e| e.to_string())?;
+                let mut found = found;
+                if me.shared_memory && live.store().settings().is_ok_and(|s| s.memory_enabled) {
+                    found.extend(store.recall_learned(live.workspace.as_deref(), s(i, "query"), 6, 4).map_err(|e| e.to_string())?);
+                }
                 let mut out = String::new();
                 for r in found {
                     let _ = writeln!(out, "- ({}) {}", r.source, r.text);

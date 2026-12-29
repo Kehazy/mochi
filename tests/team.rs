@@ -116,6 +116,7 @@ async fn office(script: impl Fn(&Turn) -> Reply + Send + Sync + 'static, tweak: 
         s.models.insert(p.into(), format!("modele-{p}"));
     }
     s.models.insert("anthropic".into(), "claude-opus-5-6".into());
+    s.self_review = false;
     tweak(&mut s);
     open(Temp(dir), mock, Some(s))
 }
@@ -838,4 +839,39 @@ async fn l_utilisateur_peut_intervenir() {
     assert_eq!(end.status, "completed", "{}", end.result);
     assert_eq!(o.store.mission_tasks(&m.id).unwrap()[0].result, "ce sera bleu");
     assert!(o.team.say(&m.id, "research", "trop tard").is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn l_equipe_apprend_de_ses_missions() {
+    let script = |t: &Turn| match t.who {
+        // Le bilan n'est pas demandé par un agent.
+        "?" => claude(r#"{"went_well": ["Livré."], "went_wrong": [], "lessons": [{"problem": "La calculatrice arrondit mal.", "solution": "compter en centimes.", "project": true}]}"#, &[]),
+        "Manager" if t.got("Mission confiée") => finish("Calculatrice livrée."),
+        _ => quiet(),
+    };
+    let mut o = office(script, |s| s.self_review = true).await;
+    o.store.add_memory("correction", "Toujours écrire en français simple.", None).unwrap();
+    let m = o.team.start("Livrer la calculatrice", Some(&o.dir.join("projet").to_string_lossy()), TeamLimits::default()).unwrap();
+    assert_eq!(o.finish(&m).await.status, "completed");
+    let start = Instant::now();
+    while o.store.proposals().unwrap().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(20), "pas de bilan de mission");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(o.store.reviews().unwrap()[0].source, "mission");
+    let p = o.store.proposals().unwrap().remove(0);
+    assert_eq!(p.workspace, m.workspace, "leçon propre à ce projet");
+    o.store.decide(&p.id, true, None).unwrap();
+
+    // La mission suivante part avec la correction de l'utilisateur, la leçon et l'ancien résultat.
+    let from = o.mock.requests.lock().unwrap().len();
+    let next = o.team.start("Améliorer la calculatrice", m.workspace.as_deref(), TeamLimits::default()).unwrap();
+    o.finish(&next).await;
+    let briefing = {
+        let all = o.mock.requests.lock().unwrap();
+        thread(&all[from..].iter().find(|r| who(&r.body) == "Manager").unwrap().body).join("\n")
+    };
+    for known in ["français simple", "compter en centimes", "Calculatrice livrée."] {
+        assert!(briefing.contains(known), "{known} : {briefing}");
+    }
 }

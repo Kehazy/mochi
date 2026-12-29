@@ -8,6 +8,7 @@ import { useApp } from "./hooks/useApp";
 import { useTeam } from "./hooks/useTeam";
 import { ChatPage } from "./pages/ChatPage";
 import { JournalPage } from "./pages/JournalPage";
+import { LearningPage } from "./pages/LearningPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TeamPage } from "./pages/TeamPage";
 import { api } from "./services/api";
@@ -63,6 +64,7 @@ export function App() {
       <main className="relative min-w-0 flex-1">
         {view === "chat" && <ChatPage />}
         {view === "team" && <TeamPage />}
+        {view === "learning" && <LearningPage />}
         {view === "settings" && <SettingsPage />}
         {view === "journal" && <JournalPage />}
         <AnimatePresence>

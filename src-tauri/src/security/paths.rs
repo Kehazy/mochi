@@ -101,6 +101,30 @@ pub fn is_git_internal(root: &Path, path: &Path) -> bool {
     display(root, path).split('/').any(|c| c.eq_ignore_ascii_case(".git"))
 }
 
+/// Dossier du programme installé, sous une forme comparable.
+fn program_dir() -> Option<PathBuf> {
+    let exe = dunce::canonicalize(std::env::current_exe().ok()?).ok()?;
+    Some(PathBuf::from(exe.parent()?.to_string_lossy().to_lowercase()))
+}
+
+/// Code source, programme ou données de MOCHI : il ne les modifie jamais sans un accord, même en mode automatique.
+pub fn is_own_code(path: &Path) -> bool {
+    let low = PathBuf::from(path.to_string_lossy().to_lowercase());
+    program_dir().is_some_and(|d| low.starts_with(d))
+        || low.components().any(|c| c.as_os_str().to_string_lossy().starts_with("app.mochi."))
+        || path.ancestors().any(|d| std::fs::read_to_string(d.join("src-tauri/tauri.conf.json")).is_ok_and(|t| t.contains("\"app.mochi.")))
+}
+
+/// Une commande lancée dans le code de MOCHI, ou qui nomme ses dossiers.
+pub fn touches_own_code(command: &str, cwd: &Path) -> bool {
+    let low = command.to_lowercase().replace('/', "\\");
+    is_own_code(cwd) || low.contains("app.mochi.") || program_dir().is_some_and(|d| low.contains(&*d.to_string_lossy()))
+}
+
+pub fn own_code_reason() -> &'static str {
+    tr!("Ceci touche à MOCHI lui-même : votre accord est demandé à chaque fois.", "This touches MOCHI itself: your approval is requested every time.")
+}
+
 /// Vérifie qu'un dossier peut servir de dossier de travail.
 pub fn check_workspace(raw: &str) -> Result<PathBuf, String> {
     let raw = raw.trim().trim_matches('"');

@@ -140,6 +140,8 @@ pub struct Settings {
     pub ollama_num_ctx: u32,
     pub command_timeout_secs: u64,
     pub memory_enabled: bool,
+    /// Bilan après une mission ou une tâche difficile. Chaque bilan est une requête de plus au modèle.
+    pub self_review: bool,
     /// `duckduckgo`, `brave` ou `tavily`.
     pub search_engine: String,
     pub plugins: BTreeMap<String, PluginSettings>,
@@ -168,6 +170,7 @@ impl Default for Settings {
             ollama_num_ctx: 16_384,
             command_timeout_secs: 300,
             memory_enabled: true,
+            self_review: true,
             search_engine: "duckduckgo".into(),
             plugins: BTreeMap::new(),
             connectors: vec![],

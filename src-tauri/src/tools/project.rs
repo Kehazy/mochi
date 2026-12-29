@@ -197,9 +197,13 @@ impl Tool for CreateProject {
         trf!("Créer le projet {} ({})", "Create project {} ({})", s(input, "name"), s(input, "kind"))
     }
     async fn assess(&self, ctx: &ToolCtx, input: &Value) -> Result<Assessment, String> {
-        let (_, name) = Self::target(ctx, input)?;
+        let (dir, name) = Self::target(ctx, input)?;
         let list: Vec<_> = template(s(input, "kind"), &name).iter().map(|(p, _)| format!("{name}/{p}")).collect();
-        Ok(Assessment::ask(Risk::Sensitive, tr!("Ces fichiers seront créés.", "These files will be created."), Preview::Text { text: list.join("\n") }).grant("write"))
+        let preview = Preview::Text { text: list.join("\n") };
+        if paths::is_own_code(&dir) {
+            return Ok(Assessment::ask(Risk::Critical, paths::own_code_reason(), preview));
+        }
+        Ok(Assessment::ask(Risk::Sensitive, tr!("Ces fichiers seront créés.", "These files will be created."), preview).grant("write"))
     }
     async fn run(&self, ctx: &ToolCtx, input: &Value, _: &Assessment) -> Result<ToolOutput, String> {
         let (dir, name) = Self::target(ctx, input)?;

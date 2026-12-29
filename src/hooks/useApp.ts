@@ -3,7 +3,7 @@ import { api } from "../services/api";
 import { reduce, toSession, type Session } from "../services/session";
 import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Picture, Settings, UpdateInfo } from "../services/types";
 
-export type View = "chat" | "team" | "settings" | "journal";
+export type View = "chat" | "team" | "learning" | "settings" | "journal";
 export type SettingsTab = "models" | "plugins" | "connectors" | "mcp" | "memory" | "general";
 
 interface AppState {
@@ -20,6 +20,9 @@ interface AppState {
   running: Record<string, boolean>;
   waiting: Record<string, boolean>;
   error: string;
+  /** Propositions à valider, et nombre de bilans reçus depuis l'ouverture. */
+  proposals: number;
+  learned: number;
   /** Version plus récente, si GitHub en annonce une. */
   update: UpdateInfo | null;
 
@@ -41,6 +44,7 @@ interface AppState {
   setSecret: (name: string, value: string) => Promise<boolean>;
   addKey: (value: string) => Promise<boolean>;
   checkUpdate: () => Promise<UpdateInfo | null>;
+  refreshLearning: () => Promise<void>;
 }
 
 /** Évènements reçus pendant le chargement d'une conversation, rejoués ensuite. */
@@ -51,6 +55,11 @@ let saving: Promise<unknown> = Promise.resolve();
 
 export const useApp = create<AppState>((set, get) => {
   const receive = ({ conversation_id, event }: Envelope) => {
+    if (event.type === "learned") {
+      set((s) => ({ learned: s.learned + 1 }));
+      void get().refreshLearning();
+      return;
+    }
     // Les missions d'équipe sont suivies par useTeam.
     if (event.type.startsWith("team_") || conversation_id.includes(":")) return;
     apply(conversation_id, event as AgentEvent);
@@ -111,6 +120,8 @@ export const useApp = create<AppState>((set, get) => {
     running: {},
     waiting: {},
     error: "",
+    proposals: 0,
+    learned: 0,
     update: null,
 
     init: async () => {
@@ -123,6 +134,7 @@ export const useApp = create<AppState>((set, get) => {
         sessionStorage.removeItem("reopen");
         if (tab) set({ view: "settings", tab });
         await get().refresh();
+        await get().refreshLearning();
         // Hors ligne, ou GitHub indisponible : rien à signaler, l'utilisateur n'a rien demandé.
         if (get().boot?.updates && get().boot?.settings.check_updates) void get().checkUpdate().catch(() => {});
       } catch (e) {
@@ -244,6 +256,9 @@ export const useApp = create<AppState>((set, get) => {
       });
     },
     setSecret: (name, value) => attempt(async () => applyBoot(await api.setSecret(name, value))),
+    refreshLearning: async () => {
+      await attempt(async () => set({ proposals: (await api.learning()).proposals.length }));
+    },
     checkUpdate: async () => {
       const update = await api.checkUpdate();
       set({ update });

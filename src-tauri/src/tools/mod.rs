@@ -11,6 +11,8 @@ mod project;
 mod screen;
 mod web;
 
+pub(crate) use web::readable;
+
 use crate::{
     config::Settings,
     memory::Store,
@@ -224,9 +226,9 @@ pub fn plugins() -> Vec<Plugin> {
         Plugin {
             id: "memory",
             name: tr!("Mémoire", "Memory"),
-            description: tr!("Retient des préférences et retrouve d'anciens échanges.", "Remembers preferences and finds earlier exchanges."),
+            description: tr!("Retient vos préférences et vos corrections, étudie des documents et retrouve d'anciens travaux.", "Remembers your preferences and corrections, studies documents and finds past work."),
             core: false,
-            tools: vec![Arc::new(memory::Remember), Arc::new(memory::Recall), Arc::new(memory::Forget)],
+            tools: vec![Arc::new(memory::Remember), Arc::new(memory::Recall), Arc::new(memory::Forget), Arc::new(memory::StudyDocument), Arc::new(memory::SearchKnowledge), Arc::new(memory::ProposeImprovement)],
         },
     ]
 }
@@ -344,7 +346,7 @@ mod tests {
             assert!(seen.insert(spec.name), "{} en double", spec.name);
             assert_eq!(spec.schema["type"], "object", "{}", spec.name);
         }
-        assert_eq!(seen.len(), 22);
+        assert_eq!(seen.len(), 25);
     }
 
     #[test]

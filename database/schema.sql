@@ -57,9 +57,9 @@ CREATE INDEX actions_by_conversation ON actions(conversation_id, created_at);
 
 CREATE TABLE memories (
     id          TEXT PRIMARY KEY,
-    kind        TEXT NOT NULL,               -- preference | fact | project
+    kind        TEXT NOT NULL,               -- preference | fact | project | correction | lesson | rule
     content     TEXT NOT NULL,
-    workspace   TEXT,                        -- renseigné pour kind = project
+    workspace   TEXT,                        -- renseigné pour kind = project, parfois lesson
     created_at  TEXT NOT NULL
 );
 

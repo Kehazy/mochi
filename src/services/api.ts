@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
-  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, McpTool, Memory, Mission, MissionView, Picture, Profile, Run,
+  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, Learning, McpTool, Memory, Mission, MissionView, Picture, Profile, Run,
   Settings, Task, TeamLimits, TeamMemory, TeamOverview, UpdateInfo,
 } from "./types";
 
@@ -31,6 +31,12 @@ export const api = {
   memories: (query: string) => invoke<Memory[]>("list_memories", { query }),
   addMemory: (kind: string, content: string) => invoke<Memory>("add_memory", { kind, content }),
   updateMemory: (id: string, content: string) => invoke<void>("update_memory", { id, content }),
+  learning: () => invoke<Learning>("learning"),
+  decideProposal: (id: string, accept: boolean, content: string) => invoke<void>("decide_proposal", { id, accept, content }),
+  deleteReview: (id: string) => invoke<void>("delete_review", { id }),
+  /** Ouvre le choix de fichiers. Renvoie la raison de chaque échec. */
+  pickDocuments: () => invoke<string[]>("pick_documents"),
+  deleteDocument: (id: string) => invoke<void>("delete_document", { id }),
   deleteMemory: (id: string) => invoke<boolean>("delete_memory", { id }),
 
   team: () => invoke<TeamOverview>("team_overview"),

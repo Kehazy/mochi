@@ -15,6 +15,9 @@ fn assess_command(command: &str, cwd: &Path) -> Result<Assessment, String> {
         return Err(trf!("Commande bloquée par MOCHI : {why}. Si c'est voulu, l'utilisateur doit la lancer lui-même.", "Command blocked by MOCHI: {why}. If this is intended, the user must run it themselves."));
     }
     let preview = Preview::Command { command: command.into(), cwd: cwd.display().to_string() };
+    if paths::touches_own_code(command, cwd) {
+        return Ok(Assessment::ask(Risk::Critical, paths::own_code_reason(), preview));
+    }
     // L'autorisation « pour la tâche » ne vaut que pour cette commande exacte, dans ce dossier.
     Ok(Assessment::ask(Risk::Sensitive, tr!("La commande s'exécute avec vos droits Windows.", "The command runs with your Windows permissions."), preview)
         .grant(format!("cmd:{}:{command}", cwd.display())))
