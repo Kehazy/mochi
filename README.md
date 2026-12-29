@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Kehazy/mochi/releases/latest"><b>Télécharger pour Windows</b></a>
+  &nbsp;·&nbsp; <a href="https://mochi-ia.vercel.app">Site</a>
   &nbsp;·&nbsp; <a href="#démarrer">Démarrer</a>
   &nbsp;·&nbsp; <a href="docs/ARCHITECTURE.md">Architecture</a>
   &nbsp;·&nbsp; <a href="docs/SECURITE.md">Sécurité</a>
@@ -114,6 +115,8 @@ node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun 
 Ces parcours partent d'une interface en français, donc d'un Windows en français.
 
 Créer l'installateur : `npm run release`. Avec la clé de signature (`~/.tauri/mochi.key`), `latest.json` est créé aussi. Joindre **les deux fichiers** de `release/` à la version sur GitHub : sans `latest.json`, les versions installées ne voient pas la mise à jour.
+
+Le site (`site/`) se construit avec `npm install && npm run build` dans ce dossier.
 
 ## Documentation
 

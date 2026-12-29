@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/Kehazy/mochi/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp; <a href="https://mochi-ia.vercel.app/en">Website</a>
   &nbsp;·&nbsp; <a href="#getting-started">Getting started</a>
   &nbsp;·&nbsp; <a href="docs/ARCHITECTURE.md">Architecture (French)</a>
   &nbsp;·&nbsp; <a href="docs/SECURITE.md">Security (French)</a>
@@ -94,5 +95,7 @@ npm test                         # interface state
 ```
 
 End-to-end tests are described in the [French README](README.md#développer). Build the installer with `npm run release`. With the signing key (`~/.tauri/mochi.key`), `latest.json` is created too: attach **both files** from `release/` to the GitHub release, otherwise installed versions do not see the update.
+
+The website (`site/`) is built with `npm install && npm run build` in that folder.
 
 The code comments and the documents in `docs/` are in French.
