@@ -31,7 +31,9 @@ struct Progress {
 
 /// Une version d'essai a une autre identité : la version publiée s'installerait à côté, sans la remplacer.
 pub fn supported(app: &AppHandle) -> bool {
-    cfg!(debug_assertions) || app.config().identifier == "app.mochi.desktop"
+    // Sous Linux, seule l'AppImage se remplace elle-même ; un paquet .deb se met à jour à la main.
+    let replaceable = !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some();
+    cfg!(debug_assertions) || (replaceable && app.config().identifier == "app.mochi.desktop")
 }
 
 fn explain(e: Error) -> AppError {
@@ -103,5 +105,10 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> Resul
         .map_err(explain)?;
     // Une tâche a pu commencer pendant le téléchargement.
     idle(&state)?;
-    update.install(bytes).map_err(explain)
+    update.install(bytes).map_err(explain)?;
+    // Windows ferme MOCHI pendant l'installation. Ailleurs, il faut le relancer.
+    #[cfg(not(windows))]
+    app.restart();
+    #[cfg(windows)]
+    Ok(())
 }

@@ -475,7 +475,7 @@ impl Tool for DeleteFile {
         } else {
             shown
         };
-        Ok(Assessment::ask(Risk::Critical, tr!("L'élément sera placé dans la corbeille de Windows.", "The item will be placed in the Windows recycle bin."), Preview::Text { text }))
+        Ok(Assessment::ask(Risk::Critical, tr!("L'élément sera placé dans la corbeille.", "The item will be placed in the recycle bin."), Preview::Text { text }))
     }
     async fn run(&self, ctx: &ToolCtx, input: &Value, _: &Assessment) -> Result<ToolOutput, String> {
         let path = Self::target(ctx, input)?;

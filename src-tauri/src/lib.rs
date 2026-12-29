@@ -14,6 +14,7 @@ pub mod mcp;
 pub mod learn;
 pub mod memory;
 pub mod mochi_brain;
+pub mod os;
 pub mod notify;
 pub mod planner;
 pub mod providers;
@@ -76,6 +77,11 @@ fn show_notice(app: AppHandle, store: &memory::Store, mut n: notify::Notice) {
             })
             .show();
     }
+    #[cfg(not(windows))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        let _ = app.notification().builder().title(&n.title).body(&n.body).show();
+    }
 }
 
 pub fn run() {
@@ -84,6 +90,11 @@ pub fn run() {
     let profile = std::env::var("MOCHI_PROFILE_DIR").ok().filter(|p| !p.is_empty()).map(PathBuf::from);
     if profile.is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)));
+    }
+    // Windows a ses propres notifications, qui ouvrent la conversation au clic.
+    #[cfg(not(windows))]
+    {
+        builder = builder.plugin(tauri_plugin_notification::init());
     }
     builder
         .plugin(tauri_plugin_dialog::init())

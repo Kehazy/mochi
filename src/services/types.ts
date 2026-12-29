@@ -79,6 +79,7 @@ export interface UpdateInfo {
 export interface Bootstrap {
   /** Cette version peut se mettre à jour toute seule. */
   updates: boolean;
+  os: "Windows" | "macOS" | "Linux";
   /** Langue affichée, une fois `auto` résolu. */
   language: "fr" | "en";
   version: string;

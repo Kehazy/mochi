@@ -7,7 +7,7 @@ import { Updates } from "../components/Updates";
 import { useApp, type SettingsTab } from "../hooks/useApp";
 import { api } from "../services/api";
 import { BRAIN } from "../services/brain";
-import type { Connector, McpServer, McpTool, Memory, PluginInfo, Policy, ProviderInfo, Settings } from "../services/types";
+import type { Bootstrap, Connector, McpServer, McpTool, Memory, PluginInfo, Policy, ProviderInfo, Settings } from "../services/types";
 import { tr } from "../services/i18n";
 
 /** Champ enregistré quand on le quitte ou sur Entrée. */
@@ -103,11 +103,18 @@ function Provider({ info }: { info: ProviderInfo }) {
   );
 }
 
+const vaults: Record<Bootstrap["os"], [string, string]> = {
+  Windows: ["le Gestionnaire d'identification Windows", "Windows Credential Manager"],
+  macOS: ["le Trousseau de macOS", "the macOS Keychain"],
+  Linux: ["le trousseau de votre bureau Linux", "your Linux desktop's keyring"],
+};
+
 function Models() {
   const { boot, saveSettings, show } = useApp();
+  const vault = vaults[boot!.os];
   return (
     <>
-      <p className="mb-5 max-w-prose text-muted">{tr("Les clés sont gardées dans le Gestionnaire d'identification Windows. Elles ne sont ni affichées ni transmises au modèle.", "Keys are kept in Windows Credential Manager. They are never displayed or sent to the model.")}</p>
+      <p className="mb-5 max-w-prose text-muted">{tr(`Les clés sont gardées dans ${vault[0]}. Elles ne sont ni affichées ni transmises au modèle.`, `Keys are kept in ${vault[1]}. They are never displayed or sent to the model.`)}</p>
       <section className="mb-6 rounded-2xl border border-line bg-panel p-5">
         <h3 className="mb-3 text-base font-semibold">{tr("Ajouter une clé", "Add a key")}</h3>
         <AddKey />
@@ -163,7 +170,7 @@ function Plugins() {
               )}
             </div>
             {p.id === "commands" && s.enabled && s.policy === "auto" && (
-              <p className="mt-3 text-[13px] text-warn">{tr("En mode automatique, l'agent exécute des commandes avec vos droits Windows sans vous consulter. Réservez-le à un dossier que vous pouvez perdre.", "In automatic mode, the agent runs commands with your Windows permissions without asking you. Use it only for a folder you can afford to lose.")}</p>
+              <p className="mt-3 text-[13px] text-warn">{tr("En mode automatique, l'agent exécute des commandes avec vos droits d'utilisateur sans vous consulter. Réservez-le à un dossier que vous pouvez perdre.", "In automatic mode, the agent runs commands with your user permissions without asking you. Use it only for a folder you can afford to lose.")}</p>
             )}
             {p.id === "screen" && s.enabled && (
               <p className="mt-3 text-[13px] text-warn">{tr("MOCHI prend la souris et le clavier. Les captures des fenêtres autorisées sont envoyées à votre fournisseur d'IA : fermez ce que vous ne voulez pas montrer. Appuyez sur Ctrl+Alt+S pour tout arrêter.", "MOCHI takes the mouse and keyboard. Captures of the allowed windows are sent to your AI provider: close anything you do not want to show. Press Ctrl+Alt+S to stop everything.")}</p>
@@ -316,7 +323,7 @@ function Mcp() {
               <>
                 <label className="col-span-2 space-y-1.5"><span className="text-muted">{tr("Commande", "Command")}</span><Input required value={draft.command} onChange={set("command")} placeholder="npx -y nom-du-serveur" /></label>
                 <label className="col-span-2 space-y-1.5"><span className="text-muted">{tr("Variable du secret, si la documentation du serveur en demande une", "Secret variable, if the server's documentation asks for one")}</span><Input value={draft.secret_env} onChange={set("secret_env")} placeholder="API_TOKEN" /></label>
-                <p className="col-span-2 text-[13px] text-warn">{tr("Cette commande lance un programme avec vos droits Windows, dès qu'une tâche commence.", "This command runs a program with your Windows permissions, as soon as a task starts.")}</p>
+                <p className="col-span-2 text-[13px] text-warn">{tr("Cette commande lance un programme avec vos droits d'utilisateur, dès qu'une tâche commence.", "This command runs a program with your user permissions, as soon as a task starts.")}</p>
               </>
             )}
             <div className="col-span-2 flex justify-end gap-2">
@@ -386,7 +393,7 @@ function General() {
       <Updates />
       <Row title="Langue / Language" hint={tr("S'applique à l'interface, aux agents et aux nouveaux messages. L'historique garde sa langue d'origine.", "Applies to the interface, the agents and new messages. History keeps its original language.")}>
         <Select value={boot!.settings.language} aria-label="Langue / Language" onChange={(e) => void saveSettings({ language: e.target.value as Settings["language"] })}>
-          <option value="auto">{tr("Langue de Windows", "Windows language")}</option>
+          <option value="auto">{tr("Langue du système", "System language")}</option>
           <option value="fr">Français</option>
           <option value="en">English</option>
         </Select>
@@ -397,8 +404,8 @@ function General() {
           <option value="light">{tr("Clair", "Light")}</option>
         </Select>
       </Row>
-      <Row title={tr("Notifications Windows", "Windows notifications")} hint={tr("Quand MOCHI attend votre accord ou a terminé, si sa fenêtre n'est pas au premier plan.", "When MOCHI needs your approval or has finished, if its window is not in front.")}>
-        <Switch checked={boot!.settings.notifications} label={tr("Notifications Windows", "Windows notifications")} onChange={(notifications) => void saveSettings({ notifications })} />
+      <Row title="Notifications" hint={tr("Quand MOCHI attend votre accord ou a terminé, si sa fenêtre n'est pas au premier plan.", "When MOCHI needs your approval or has finished, if its window is not in front.")}>
+        <Switch checked={boot!.settings.notifications} label="Notifications" onChange={(notifications) => void saveSettings({ notifications })} />
       </Row>
       <Row title={tr("Étapes par tâche", "Steps per task")} hint={tr("Nombre maximal d'échanges avec le modèle avant une pause.", "Maximum number of exchanges with the model before a pause.")}><NumberInput name="max_steps" label={tr("Étapes par tâche", "Steps per task")} /></Row>
       <Row title={tr("Durée maximale d'une commande", "Maximum command duration")} hint={tr("En secondes. La commande et ses processus sont ensuite arrêtés.", "In seconds. The command and its processes are then stopped.")}><NumberInput name="command_timeout_secs" label={tr("Durée maximale d'une commande", "Maximum command duration")} /></Row>

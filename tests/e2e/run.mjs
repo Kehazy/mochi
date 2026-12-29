@@ -94,7 +94,7 @@ try {
   await shot("08-journal");
 
   await click("Paramètres");
-  for (const [tab, text, file] of [["Plugins", "Commandes et diagnostics", "09-plugins"], ["Connecteurs API", "Aucun connecteur.", "10-connecteurs"], ["Serveurs MCP", "Aucun serveur MCP.", "10b-mcp"], ["Mémoire", "Aucun souvenir.", "11-memoire"], ["Général", "Notifications Windows", "12-general"]]) {
+  for (const [tab, text, file] of [["Plugins", "Commandes et diagnostics", "09-plugins"], ["Connecteurs API", "Aucun connecteur.", "10-connecteurs"], ["Serveurs MCP", "Aucun serveur MCP.", "10b-mcp"], ["Mémoire", "Aucun souvenir.", "11-memoire"], ["Général", "Notifications", "12-general"]]) {
     await click(tab);
     await has(text);
     await shot(file);

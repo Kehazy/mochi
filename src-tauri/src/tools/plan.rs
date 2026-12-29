@@ -42,7 +42,7 @@ impl Tool for SetWorkspace {
             name: "set_workspace",
             description: tr!("Propose à l'utilisateur d'ouvrir un dossier comme dossier de travail. À utiliser quand il a indiqué un chemin précis. Le dossier doit déjà exister.", "Offers the user to open a folder as the working folder. Use it when they gave a specific path. The folder must already exist."),
             schema: json!({"type": "object", "required": ["path"], "properties": {
-                "path": {"type": "string", "description": tr!("Chemin complet, par exemple C:\\Users\\nom\\projets\\app", "Full path, for example C:\\Users\\name\\projects\\app")}
+                "path": {"type": "string", "description": if cfg!(windows) { tr!("Chemin complet, par exemple C:\\Users\\nom\\projets\\app", "Full path, for example C:\\Users\\name\\projects\\app") } else { tr!("Chemin complet, par exemple /home/nom/projets/app", "Full path, for example /home/name/projects/app") }}
             }}),
         }
     }

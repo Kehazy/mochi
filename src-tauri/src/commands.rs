@@ -50,6 +50,8 @@ pub struct PluginView {
 #[derive(Serialize)]
 pub struct Bootstrap {
     version: &'static str,
+    /// `Windows`, `macOS` ou `Linux`.
+    os: &'static str,
     /// Langue affichée, une fois `auto` résolu.
     language: &'static str,
     settings: Settings,
@@ -81,6 +83,7 @@ fn snapshot(app: &AppHandle, state: &AppState) -> Result<Bootstrap> {
     }
     Ok(Bootstrap {
         version: env!("CARGO_PKG_VERSION"),
+        os: crate::os::NAME,
         language: crate::i18n::code(),
         updates: crate::update::supported(app),
         providers: config::providers(),

@@ -953,8 +953,9 @@ impl Live {
     fn briefing(&self, me: &Profile) -> Result<String> {
         let objective = self.lock().mission.objective.clone();
         let mut out = trf!(
-            "[Contexte fourni par l'application]\nDate : {}\nSystème : Windows\nDossier de travail commun : {}\nObjectif de la mission : {objective}\n", "[Context provided by the application]\nDate: {}\nSystem: Windows\nShared working folder: {}\nObjective of the mission: {objective}\n",
+            "[Contexte fourni par l'application]\nDate : {}\nSystème : {}\nDossier de travail commun : {}\nObjectif de la mission : {objective}\n", "[Context provided by the application]\nDate: {}\nSystem: {}\nShared working folder: {}\nObjective of the mission: {objective}\n",
             chrono::Local::now().format("%Y-%m-%d"),
+            crate::os::NAME,
             self.workspace.as_deref().unwrap_or(tr!("aucun, les outils de fichiers et de commandes ne fonctionneront pas ; partage tes résultats avec share_artifact", "none, file and command tools will not work; share your results with share_artifact"))
         );
         let personal = me.personal_memory.then_some(me.id.as_str());

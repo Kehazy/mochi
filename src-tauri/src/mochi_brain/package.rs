@@ -16,7 +16,7 @@ const FORMAT: u32 = 1;
 const MIN_CONTEXT: u32 = 8_192;
 /// Programmes, scripts, et formats Python qui exécutent du code à l'ouverture.
 const FORBIDDEN: &[&str] = &[
-    "exe", "dll", "com", "scr", "msi", "msix", "bat", "cmd", "ps1", "psm1", "vbs", "js", "mjs", "wsf", "hta", "jar", "lnk", "reg", "sys", "cpl", "py", "pyc", "pyd", "sh", "so", "pkl", "pickle",
+    "exe", "dll", "com", "scr", "msi", "msix", "bat", "cmd", "ps1", "psm1", "vbs", "js", "mjs", "wsf", "hta", "jar", "lnk", "reg", "sys", "cpl", "py", "pyc", "pyd", "sh", "so", "dylib", "command", "app", "appimage", "pkl", "pickle",
     "pt", "pth", "ckpt",
 ];
 
@@ -91,7 +91,7 @@ pub fn check_folder(raw: &str) -> Result<PathBuf, String> {
 fn locate(dir: &Path, rel: &str) -> Result<Option<PathBuf>, String> {
     let outside = || trf!("Chemin interdit dans le manifeste : {rel}", "Forbidden path in the manifest: {rel}");
     let path = Path::new(rel);
-    if rel.is_empty() || rel.contains(':') || !path.components().all(|c| matches!(c, Component::Normal(_))) {
+    if rel.is_empty() || rel.contains([':', '\\']) || !path.components().all(|c| matches!(c, Component::Normal(_))) {
         return Err(outside());
     }
     // Windows ignore les points et espaces de fin : « modele.exe. » est un programme.

@@ -149,7 +149,7 @@ pub struct Plugin {
 }
 
 pub fn plugins() -> Vec<Plugin> {
-    vec![
+    let mut all = vec![
         Plugin {
             id: "core",
             name: tr!("Planification", "Planning"),
@@ -182,7 +182,7 @@ pub fn plugins() -> Vec<Plugin> {
         Plugin {
             id: "commands",
             name: tr!("Commandes et diagnostics", "Commands and diagnostics"),
-            description: tr!("Exécute des commandes PowerShell confirmées et relève les erreurs de compilation, de lint et de test.", "Runs confirmed PowerShell commands and picks out build, lint and test errors."),
+            description: tr!("Exécute des commandes confirmées et relève les erreurs de compilation, de lint et de test.", "Runs confirmed commands and picks out build, lint and test errors."),
             core: false,
             tools: vec![Arc::new(commands::RunCommand), Arc::new(commands::Diagnose)],
         },
@@ -203,7 +203,7 @@ pub fn plugins() -> Vec<Plugin> {
         Plugin {
             id: "computer",
             name: tr!("Ordinateur", "Computer"),
-            description: tr!("Ouvre des sites dans votre navigateur et des applications du menu Démarrer.", "Opens websites in your browser and applications from the Start menu."),
+            description: tr!("Ouvre des sites dans votre navigateur et des applications installées.", "Opens websites in your browser and installed applications."),
             core: false,
             tools: vec![Arc::new(computer::OpenUrl), Arc::new(computer::OpenApp)],
         },
@@ -230,7 +230,10 @@ pub fn plugins() -> Vec<Plugin> {
             core: false,
             tools: vec![Arc::new(memory::Remember), Arc::new(memory::Recall), Arc::new(memory::Forget), Arc::new(memory::StudyDocument), Arc::new(memory::SearchKnowledge), Arc::new(memory::ProposeImprovement)],
         },
-    ]
+    ];
+    // Regarder et piloter une fenêtre n'est écrit que pour Windows : ailleurs, le plugin n'est pas proposé.
+    all.retain(|p| cfg!(windows) || p.id != "screen");
+    all
 }
 
 /// Outils actifs selon les réglages, avec l'identifiant de leur plugin.

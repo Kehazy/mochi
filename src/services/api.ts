@@ -70,7 +70,7 @@ export const api = {
 
   actions: () => invoke<Action[]>("list_actions"),
   openLink: (url: string) => invoke<void>("open_link", { url }),
-  /** Clic sur une notification Windows. */
+  /** Clic sur une notification. */
   onOpen: (handler: (target: { mission: boolean; id: string }) => void) => listen<{ mission: boolean; id: string }>("open", (e) => handler(e.payload)),
   onEvent: (handler: (e: Envelope) => void) => listen<Envelope>("agent", (e) => handler(e.payload)),
 };

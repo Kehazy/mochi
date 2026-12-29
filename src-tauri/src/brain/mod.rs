@@ -19,8 +19,9 @@ pub fn system_prompt() -> &'static str {
 /// Contexte du moment. Renvoie `None` s'il est identique au dernier déjà envoyé.
 pub fn context(store: &Store, settings: &Settings, workspace: Option<&str>, history: &[MessageRow]) -> crate::error::Result<Option<String>> {
     let mut c = trf!(
-        "[Contexte fourni par l'application]\nDate : {}\nSystème : Windows\nDossier de travail : {}\n", "[Context provided by the application]\nDate: {}\nSystem: Windows\nWorking folder: {}\n",
+        "[Contexte fourni par l'application]\nDate : {}\nSystème : {}\nDossier de travail : {}\n", "[Context provided by the application]\nDate: {}\nSystem: {}\nWorking folder: {}\n",
         chrono::Local::now().format("%Y-%m-%d"),
+        crate::os::NAME,
         workspace.unwrap_or(tr!("aucun", "none"))
     );
     if !settings.connectors.is_empty() && settings.plugin("api").enabled {

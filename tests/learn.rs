@@ -159,7 +159,7 @@ async fn mochi_ne_touche_pas_a_son_code_sans_accord() {
     let calls = || {
         claude("", &[
             ("write_file", json!({"path": "src/main.rs", "content": "fn main() {}"})),
-            ("run_command", json!({"command": "Write-Output bonjour"})),
+            ("run_command", json!({"command": "echo bonjour"})),
         ])
     };
     let everything = |s: &mut Settings| auto(s, &["files", "commands"]);

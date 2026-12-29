@@ -88,6 +88,21 @@ Implémenter `Tool` (`spec`, `label`, `assess`, `run`) puis l'inscrire dans `too
 
 Compatible Chat Completions : une entrée dans `config/providers.json` suffit. Sinon, implémenter `Provider` et l'ajouter à `providers::build`.
 
+## Systèmes
+
+Windows est le système d'origine. `os.rs` et des blocs `cfg` portent les différences ; `.github/workflows/systemes.yml` teste et construit les trois.
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Commandes | PowerShell 5.1, Job Object | `sh`, groupe de processus | `sh`, groupe de processus |
+| Clés | Gestionnaire d'identification | Trousseau | Secret Service (GNOME Keyring, KWallet) |
+| Applications | menu Démarrer | dossiers `Applications` | fichiers `.desktop` |
+| Contrôle de l'écran | oui | non proposé | non proposé |
+| Clic sur une notification | ouvre la conversation | sans effet | sans effet |
+| Mise à jour automatique | oui | oui | AppImage seulement |
+
+Hors de Windows, une commande n'a pas de limite de mémoire ni de nombre de processus, et un descendant qui change de groupe de processus peut survivre à l'arrêt.
+
 ## Langues
 
 Le français et l'anglais sont écrits côte à côte, là où le texte est utilisé : `tr!` et `trf!` dans le moteur (`src-tauri/src/i18n.rs`), `tr()` dans l'interface (`src/services/i18n.ts`). Les prompts et les agents de départ ont une version `.en`. Changer de langue recharge l'interface et traduit les agents de départ, sauf les textes que l'utilisateur a modifiés. L'historique garde sa langue d'origine.

@@ -43,7 +43,7 @@ async fn fichiers_confines() {
             ("write_file", json!({"path": "src/a.txt", "content": "bonjour\n"})),
             ("search_files", json!({"pattern": "TOKEN|bonjour"})),
             ("read_file", json!({"path": "../dehors.txt"})),
-            ("read_file", json!({"path": "C:\\Windows\\win.ini"})),
+            ("read_file", json!({"path": if cfg!(windows) { "C:\\Windows\\win.ini" } else { "/etc/passwd" }})),
             ("read_file", json!({"path": ".env"})),
             ("move_file", json!({"from": "src/a.txt", "to": "b.txt"})),
             ("write_file", json!({"path": ".git/note.txt", "content": "x"})),
@@ -125,9 +125,9 @@ async fn commandes_bloquees_et_secrets_masques() {
         &mut r,
         &[
             // Reconnue par le filtre, mais sans effet si elle s'exécutait : elle n'affiche qu'un mot.
-            ("run_command", json!({"command": "Write-Output diskpart"})),
-            ("run_command", json!({"command": "Write-Output cle-de-test-123456"})),
-            ("run_command", json!({"command": "cmd /c exit 4"})),
+            ("run_command", json!({"command": "echo diskpart"})),
+            ("run_command", json!({"command": "echo cle-de-test-123456"})),
+            ("run_command", json!({"command": if cfg!(windows) { "cmd /c exit 4" } else { "exit 4" }})),
         ],
     )
     .await;

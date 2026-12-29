@@ -1,10 +1,8 @@
 //! Agit sur l'ordinateur de l'utilisateur : ouvre un site ou une application, sous ses yeux.
 
 use super::*;
-use crate::security::process::{self, End};
-use serde::Deserialize;
+use crate::os::{self, App};
 use serde_json::json;
-use std::time::Duration;
 use url::Url;
 
 /// Adresse web à ouvrir. Un autre protocole pourrait lancer un programme avec des arguments.
@@ -49,23 +47,6 @@ impl Tool for OpenUrl {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-struct App {
-    #[serde(rename = "Name")]
-    name: String,
-    #[serde(rename = "AppID")]
-    id: String,
-}
-
-/// Applications du menu Démarrer. L'agent ne peut rien lancer d'autre, ni ajouter d'arguments.
-async fn installed(cancel: &CancellationToken) -> Result<Vec<App>, String> {
-    let out = process::run("ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name, AppID)", &std::env::temp_dir(), Duration::from_secs(30), cancel, &|_| {}).await?;
-    if out.end != End::Exited(0) {
-        return Err(tr!("La liste des applications est indisponible.", "The list of applications is unavailable.").into());
-    }
-    serde_json::from_str(out.output.trim()).map_err(|_| tr!("La liste des applications est illisible.", "The list of applications is unreadable.").into())
-}
-
 /// Le nom exact d'abord, sinon la seule application dont le nom contient `name`.
 fn choose<'a>(apps: &'a [App], name: &str) -> Result<&'a App, String> {
     let low = name.trim().to_lowercase();
@@ -78,7 +59,7 @@ fn choose<'a>(apps: &'a [App], name: &str) -> Result<&'a App, String> {
     let found: Vec<&App> = apps.iter().filter(|a| a.name.to_lowercase().contains(&low)).collect();
     match found[..] {
         [one] => Ok(one),
-        [] => Err(trf!("Aucune application « {name} » dans le menu Démarrer. Essaie son nom dans l'autre langue, ou demande-le à l'utilisateur.", "No application \"{name}\" in the Start menu. Try its name in the other language, or ask the user.")),
+        [] => Err(trf!("Aucune application « {name} » parmi celles installées. Essaie son nom dans l'autre langue, ou demande-le à l'utilisateur.", "No application \"{name}\" among those installed. Try its name in the other language, or ask the user.")),
         _ => {
             let names: Vec<_> = found.iter().take(10).map(|a| a.name.as_str()).collect();
             Err(trf!("Plusieurs applications correspondent : {}. Donne le nom exact.", "Several applications match: {}. Give the exact name.", names.join(", ")))
@@ -93,9 +74,9 @@ impl Tool for OpenApp {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "open_app",
-            description: tr!("Ouvre une application installée, comme depuis le menu Démarrer. Elle s'affiche à l'écran de l'utilisateur ; tu ne la vois pas et tu ne peux pas agir dedans.", "Opens an installed application, as from the Start menu. It appears on the user's screen; you do not see it and cannot act inside it."),
+            description: tr!("Ouvre une application installée. Elle s'affiche à l'écran de l'utilisateur ; tu ne la vois pas et tu ne peux pas agir dedans.", "Opens an installed application. It appears on the user's screen; you do not see it and cannot act inside it."),
             schema: json!({"type": "object", "required": ["name"], "properties": {
-                "name": {"type": "string", "description": tr!("Nom affiché dans le menu Démarrer", "Name shown in the Start menu")}
+                "name": {"type": "string", "description": tr!("Nom affiché dans le menu des applications", "Name shown in the applications menu")}
             }}),
         }
     }
@@ -103,7 +84,7 @@ impl Tool for OpenApp {
         trf!("Ouvrir l'application {}", "Open the application {}", short(s(input, "name"), 60))
     }
     async fn assess(&self, ctx: &ToolCtx, input: &Value) -> Result<Assessment, String> {
-        let apps = installed(&ctx.cancel).await?;
+        let apps = os::installed_apps(&ctx.cancel).await?;
         let app = choose(&apps, s(input, "name"))?;
         let mut a = Assessment::ask(Risk::Sensitive, tr!("L'application s'ouvrira sur votre écran.", "The application will open on your screen."), Preview::Text { text: app.name.clone() })
             .grant(format!("app:{}", app.id));
@@ -113,12 +94,8 @@ impl Tool for OpenApp {
     }
     async fn run(&self, _: &ToolCtx, _: &Value, approved: &Assessment) -> Result<ToolOutput, String> {
         let (Some(id), Preview::Text { text: name }) = (&approved.fingerprint, &approved.preview) else { return Err(tr!("Aperçu manquant.", "Missing preview.").into()) };
-        // Lancée par l'Explorateur, l'application survit à la fin de la tâche.
-        std::process::Command::new("explorer.exe")
-            .arg(format!("shell:AppsFolder\\{id}"))
-            .spawn()
-            .map_err(|e| trf!("Ouverture impossible : {e}", "Could not open: {e}"))?;
-        Ok(ToolOutput::text(trf!("Ouverture de {name} demandée à Windows.", "Windows was asked to open {name}.")).effect(Effect::Opened { target: name.clone() }))
+        os::open_app(id).map_err(|e| trf!("Ouverture impossible : {e}", "Could not open: {e}"))?;
+        Ok(ToolOutput::text(trf!("Ouverture de {name} demandée au système.", "The system was asked to open {name}.")).effect(Effect::Opened { target: name.clone() }))
     }
 }
 
@@ -143,10 +120,11 @@ mod tests {
         assert!(choose(&apps, "Steam").is_err() && choose(&apps, " ").is_err());
     }
 
-    #[cfg(windows)]
+    // Un serveur Linux sans bureau peut n'avoir aucune application.
+    #[cfg(any(windows, target_os = "macos"))]
     #[tokio::test]
     async fn liste_les_applications_installees() {
-        let apps = installed(&CancellationToken::new()).await.unwrap();
+        let apps = os::installed_apps(&CancellationToken::new()).await.unwrap();
         assert!(!apps.is_empty() && apps.iter().all(|a| !a.id.is_empty()));
     }
 }

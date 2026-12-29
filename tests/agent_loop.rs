@@ -23,7 +23,7 @@ async fn corrige_un_projet_de_bout_en_bout() {
         vec![
             claude("Je regarde.", &[("update_plan", plan("in_progress", "pending")), ("read_file", json!({"path": "calc.py"}))]),
             claude("", &[("edit_file", json!({"path": "calc.py", "old_text": "a - b", "new_text": "a + b"}))]),
-            claude("", &[("run_command", json!({"command": "Get-Content calc.py"}))]),
+            claude("", &[("run_command", json!({"command": "cat calc.py"}))]),
             claude("", &[("update_plan", plan("done", "done"))]),
             claude("Corrigé.", &[]),
         ],

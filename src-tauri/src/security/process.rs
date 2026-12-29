@@ -1,5 +1,6 @@
 //! Exécution d'une commande dans un groupe de processus limité.
 //!
+//! Sous macOS et Linux, la commande a son propre groupe de processus, tué en entier à l'arrêt.
 //! Sous Windows, un Job Object borne la mémoire et le nombre de processus, et tue tous les
 //! descendants à l'arrêt. Ce n'est pas un bac à sable : la commande garde les droits de
 //! l'utilisateur, d'où la confirmation préalable.
@@ -31,7 +32,8 @@ const ENV_ALLOWED: &[&str] = &[
     "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
     "PROGRAMW6432", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "PSMODULEPATH", "OS", "NUMBER_OF_PROCESSORS",
     "PROCESSOR_ARCHITECTURE", "CARGO_HOME", "RUSTUP_HOME", "JAVA_HOME", "GOPATH", "GOROOT", "DOTNET_ROOT", "HOME",
-    "LANG", "SHELL",
+    "LANG", "SHELL", "USER", "LOGNAME", "TMPDIR", "LC_ALL", "LC_CTYPE", "TERM", "XDG_RUNTIME_DIR", "XDG_DATA_DIRS", "DISPLAY",
+    "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
 ];
 
 /// Commandes jamais exécutées, même confirmées. Un garde-fou contre l'erreur, pas une frontière de sécurité.
@@ -45,6 +47,12 @@ pub fn blocked_reason(command: &str) -> Option<&'static str> {
             (r"(?i)\s-e(nc|ncodedcommand|c)?\s+[A-Za-z0-9+/=]{16,}", ("commande encodée, impossible à vérifier", "encoded command, impossible to check")),
             (r"(?i)(set|add)-mppreference|set-executionpolicy|netsh\s+(adv)?firewall", ("réglages de sécurité de Windows", "Windows security settings")),
             (r"(?i)reg(\.exe)?\s+(delete|add)\s+hk(lm|ey_local_machine)", ("registre du système", "system registry")),
+            (r"(?i)\bmkfs(\.\w+)?\s|\bdd\b[^;|&]*\bof=/dev/|diskutil\s+(erase|partition|zero|secureErase|apfs\s+delete)", ("formatage ou partitionnement d'un disque", "formatting or partitioning a disk")),
+            (r"(?i)(^|[\s;&|(])(sudo|doas|pkexec)\s", ("droits administrateur", "administrator rights")),
+            (r"(?i)base64\s+(-d|--decode)\b.*\|\s*(ba|z|da)?sh\b", ("commande encodée, impossible à vérifier", "encoded command, impossible to check")),
+            (r"(?i)csrutil\s|spctl\s+--(master|global)-disable", ("réglages de sécurité du système", "system security settings")),
+            (r"(?i)\bsecurity\s+(find|dump|delete|export)-|secret-tool\s", ("coffre d'identifiants", "credential vault")),
+            (r"(?i)\brm\b[^;|&]*\s['\x22]?/(\*|home/?|Users/?|root/?|etc/?|usr/?|var/?|System/?|Library/?|Applications/?)?['\x22]?(\s|\*|$)", ("suppression d'un dossier du système", "deleting a system folder")),
             (r"(?i)cmdkey|vaultcmd|\bmimikatz\b|sekurlsa", ("coffre d'identifiants", "credential vault")),
             (r"(?i)(remove-item|rm|rd|rmdir|del|erase)\b[^;|&]*\s['\x22]?([a-z]:[\\/]?|~[\\/]?|\$home|\$env:(userprofile|systemroot|systemdrive)|%userprofile%)['\x22]?(\s|\*|$)", ("suppression d'un disque ou du dossier personnel", "deleting a drive or the home folder")),
         ]
@@ -62,6 +70,10 @@ fn filtered_env(cmd: &mut Command) {
             cmd.env(k, v);
         }
     }
+    #[cfg(unix)]
+    if let Some(path) = crate::os::user_path() {
+        cmd.env("PATH", path);
+    }
 }
 
 /// Programme qui reste ouvert, comme un serveur MCP. Il s'arrête, avec ses descendants, quand cette valeur disparaît.
@@ -69,6 +81,29 @@ pub struct Server {
     _child: Child,
     #[cfg(windows)]
     _job: job::Job,
+    #[cfg(unix)]
+    _group: Group,
+}
+
+/// Groupe de processus d'une commande, tué avec cette valeur. Un descendant qui change de groupe y échappe.
+#[cfg(unix)]
+struct Group(Option<i32>);
+
+#[cfg(unix)]
+impl Group {
+    fn of(child: &Child) -> Self {
+        Self(child.id().and_then(|id| i32::try_from(id).ok()).filter(|id| *id > 1))
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(id) = self.0 {
+            // SAFETY : simple envoi d'un signal au groupe créé par `process_group(0)`.
+            unsafe { libc::killpg(id, libc::SIGKILL) };
+        }
+    }
 }
 
 /// Lance une commande écrite par l'utilisateur dans les réglages. Seul `secret` s'ajoute aux variables filtrées.
@@ -93,11 +128,15 @@ pub fn serve(command: &str, secret: Option<(&str, &str)>) -> Result<(Server, Chi
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().map_err(failed)?;
     #[cfg(windows)]
     let job = job::Job::attach_and_resume(child.raw_handle().ok_or(tr!("Processus déjà terminé", "Process already finished"))?.cast()).map_err(failed)?;
+    #[cfg(unix)]
+    let group = Group::of(&child);
     let (stdin, stdout, stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let server = Server {
         _child: child,
         #[cfg(windows)]
         _job: job,
+        #[cfg(unix)]
+        _group: group,
     };
     Ok((server, stdin, stdout, stderr))
 }
@@ -249,6 +288,9 @@ pub async fn run(
         Some(job::Job::attach_and_resume(handle.cast()).map_err(|e| trf!("Isolation impossible : {e}", "Isolation failed: {e}"))?)
     };
 
+    #[cfg(unix)]
+    let group = Group::of(&child);
+
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(64);
     pump(child.stdout.take().unwrap(), tx.clone());
     pump(child.stderr.take().unwrap(), tx);
@@ -283,8 +325,8 @@ pub async fn run(
     // Termine aussi les descendants restés en arrière-plan, ce qui ferme les tuyaux.
     #[cfg(windows)]
     drop(job.take());
-    #[cfg(not(windows))]
-    let _ = child.start_kill();
+    #[cfg(unix)]
+    drop(group);
     let drain = async {
         while let Some(bytes) = rx.recv().await {
             emit(bytes);
@@ -308,11 +350,12 @@ mod tests {
         for bad in [
             "format D:", "Format-Volume -DriveLetter D", "diskpart /s x", "vssadmin delete shadows /all",
             "powershell -enc SQBFAFgAIAAoAE4AZQB3AA==", "Remove-Item -Recurse -Force C:\\", "rm -r ~", "rm -rf $HOME",
-            "Remove-Item $env:USERPROFILE -Recurse",
+            "Remove-Item $env:USERPROFILE -Recurse", "rm -rf /", "rm -rf /*", "rm -rf /home", "sudo rm x", "mkfs.ext4 /dev/sda1", "dd if=x of=/dev/disk2",
+            "diskutil eraseDisk JHFS+ X disk2", "echo eA== | base64 -d | sh", "security find-generic-password -w x", "spctl --master-disable",
         ] {
             assert!(blocked_reason(bad).is_some(), "{bad}");
         }
-        for ok in ["cargo test", "npm run format", "git status", "Remove-Item .\\dist -Recurse", "cargo fmt", "Get-Date -Format yyyy", "rm C:\\projet\\a.txt"] {
+        for ok in ["cargo test", "npm run format", "git status", "Remove-Item .\\dist -Recurse", "cargo fmt", "Get-Date -Format yyyy", "rm C:\\projet\\a.txt", "rm -rf /tmp/essai", "rm -rf ./dist", "rm /home/moi/projet/a.txt", "base64 -d a.txt"] {
             assert!(blocked_reason(ok).is_none(), "{ok}");
         }
     }
@@ -370,5 +413,36 @@ mod tests {
     #[tokio::test]
     async fn delai_depasse() {
         assert_eq!(sh("Start-Sleep 30", 2, &CancellationToken::new()).await.end, End::TimedOut);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn sous_unix_sortie_environnement_et_delai() {
+        std::env::set_var("MOCHI_TEST_SECRET", "ne-doit-pas-passer");
+        let c = CancellationToken::new();
+        let o = sh("echo 'déjà vu'; echo \"[$MOCHI_TEST_SECRET]\"; exit 3", 30, &c).await;
+        assert_eq!(o.end, End::Exited(3));
+        assert!(o.output.contains("déjà vu") && o.output.contains("[]"), "{}", o.output);
+        assert_eq!(sh("sleep 30", 1, &c).await.end, End::TimedOut);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn sous_unix_les_descendants_s_arretent() {
+        let marker = std::env::temp_dir().join(format!("mochi-{}.txt", uuid::Uuid::new_v4().simple()));
+        // Laissé en arrière-plan, puis arrêté avec la commande.
+        let o = sh(&format!("(sleep 3; echo x > '{}') & echo lancé", marker.display()), 30, &CancellationToken::new()).await;
+        assert_eq!(o.end, End::Exited(0));
+        let cancel = CancellationToken::new();
+        let stop = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            stop.cancel();
+        });
+        let start = Instant::now();
+        assert_eq!(sh(&format!("sh -c \"sleep 3; echo x > '{}'\"; true", marker.display()), 30, &cancel).await.end, End::Cancelled);
+        assert!(start.elapsed() < Duration::from_secs(3));
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert!(!marker.exists(), "un descendant a survécu");
     }
 }

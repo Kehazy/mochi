@@ -19,7 +19,7 @@ fn assess_command(command: &str, cwd: &Path) -> Result<Assessment, String> {
         return Ok(Assessment::ask(Risk::Critical, paths::own_code_reason(), preview));
     }
     // L'autorisation « pour la tâche » ne vaut que pour cette commande exacte, dans ce dossier.
-    Ok(Assessment::ask(Risk::Sensitive, tr!("La commande s'exécute avec vos droits Windows.", "The command runs with your Windows permissions."), preview)
+    Ok(Assessment::ask(Risk::Sensitive, tr!("La commande s'exécute avec vos droits d'utilisateur.", "The command runs with your user permissions."), preview)
         .grant(format!("cmd:{}:{command}", cwd.display())))
 }
 
@@ -46,7 +46,11 @@ impl Tool for RunCommand {
     fn spec(&self) -> ToolSpec {
         ToolSpec {
             name: "run_command",
-            description: tr!("Exécute une commande Windows PowerShell 5.1 dans le dossier de travail et renvoie sa sortie et son code. Non interactive : aucune saisie possible, et tout processus laissé en arrière-plan est arrêté à la fin. Enchaîne avec `;` (`&&` n'existe pas dans cette version). Pour lire ou modifier des fichiers, utilise les outils de fichiers.", "Runs a Windows PowerShell 5.1 command in the working folder and returns its output and exit code. Non-interactive: no input is possible, and any process left in the background is stopped at the end. Chain with `;` (`&&` does not exist in this version). To read or modify files, use the file tools."),
+            description: if cfg!(windows) {
+                tr!("Exécute une commande Windows PowerShell 5.1 dans le dossier de travail et renvoie sa sortie et son code. Non interactive : aucune saisie possible, et tout processus laissé en arrière-plan est arrêté à la fin. Enchaîne avec `;` (`&&` n'existe pas dans cette version). Pour lire ou modifier des fichiers, utilise les outils de fichiers.", "Runs a Windows PowerShell 5.1 command in the working folder and returns its output and exit code. Non-interactive: no input is possible, and any process left in the background is stopped at the end. Chain with `;` (`&&` does not exist in this version). To read or modify files, use the file tools.")
+            } else {
+                tr!("Exécute une commande dans le shell `sh`, dans le dossier de travail, et renvoie sa sortie et son code. Non interactive : aucune saisie possible, et tout processus laissé en arrière-plan est arrêté à la fin. Pour lire ou modifier des fichiers, utilise les outils de fichiers.", "Runs a command in the `sh` shell, in the working folder, and returns its output and exit code. Non-interactive: no input is possible, and any process left in the background is stopped at the end. To read or modify files, use the file tools.")
+            },
             schema: json!({"type": "object", "required": ["command"], "properties": {
                 "command": {"type": "string"},
                 "cwd": {"type": "string", "description": tr!("Sous-dossier où l'exécuter", "Subfolder to run it in")},
@@ -116,11 +120,13 @@ fn check_command(dir: &Path, kind: &str) -> Result<String, String> {
         || has("requirements.txt")
         || std::fs::read_dir(dir).is_ok_and(|d| d.flatten().any(|e| e.path().extension().is_some_and(|x| x == "py")));
     if python {
+        // Hors de Windows, `python` n'existe pas toujours.
+        let python = if cfg!(windows) { "python" } else { "python3" };
         return match kind {
-            "test" if has("tests") => Ok("python -m unittest discover -s tests -t .".into()),
-            "test" => Ok("python -m unittest discover".into()),
+            "test" if has("tests") => Ok(format!("{python} -m unittest discover -s tests -t .")),
+            "test" => Ok(format!("{python} -m unittest discover")),
             "lint" => Err(tr!("Aucun lint par défaut pour Python : utilise `run_command` avec l'outil du projet.", "No default lint for Python: use `run_command` with the project's tool.").into()),
-            _ => Ok("python -m compileall -q .".into()),
+            _ => Ok(format!("{python} -m compileall -q .")),
         };
     }
     Err(tr!("Type de projet non reconnu. Utilise `run_command` avec la commande adaptée, ou précise `path`.", "Project type not recognized. Use `run_command` with the right command, or specify `path`.").into())

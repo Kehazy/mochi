@@ -1,0 +1,88 @@
+# Teste et construit MOCHI sur Windows, macOS et Linux. Ne publie rien : les paquets se téléchargent depuis la page de l'exécution.
+name: Systèmes
+
+on:
+  push:
+    branches: [multi-plateforme]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: systemes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mochi:
+    name: ${{ matrix.nom }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows, machine: windows-latest, options: "", paquets: "src-tauri/target/release/bundle/nsis/*.exe" }
+          # Un seul paquet pour les Mac Apple et Intel.
+          - { nom: macOS, machine: macos-latest, options: "--target universal-apple-darwin", paquets: "src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg" }
+          # La plus ancienne version proposée : un programme construit ici marche aussi sur les plus récentes.
+          - { nom: Linux, machine: ubuntu-22.04, options: "", paquets: "src-tauri/target/release/bundle/*/*.{AppImage,deb}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Outils Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev build-essential file patchelf xvfb imagemagick gnome-keyring dbus-x11
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Mac Intel et Apple
+        if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run --dir src
+      - name: Tests du moteur
+        working-directory: src-tauri
+        run: cargo test --locked --no-fail-fast
+      - name: Paquets
+        run: npx tauri build ${{ matrix.options }}
+      - name: Démarrage sous Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        env: { APPIMAGE_EXTRACT_AND_RUN: "1" }
+        run: |
+          cp src-tauri/target/release/bundle/appimage/*.AppImage "$RUNNER_TEMP/mochi.AppImage" && chmod +x "$RUNNER_TEMP/mochi.AppImage"
+          export MOCHI_PROFILE_DIR="$RUNNER_TEMP/profil"
+          # Le coffre de clés passe par le trousseau du bureau, absent d'une machine sans écran.
+          dbus-run-session -- bash -c '
+            echo -n essai | gnome-keyring-daemon --unlock --components=secrets
+            xvfb-run -a -s "-screen 0 1400x900x24" bash -c "
+              \"$RUNNER_TEMP/mochi.AppImage\" & pid=\$!
+              sleep 20; import -window root capture-Linux.png
+              kill -0 \$pid || { echo MOCHI s est ferme; exit 1; }
+              kill \$pid"'
+          test -f "$MOCHI_PROFILE_DIR/mochi.db"
+      - name: Démarrage sous macOS
+        if: runner.os == 'macOS'
+        run: |
+          app=src-tauri/target/universal-apple-darwin/release/bundle/macos/MOCHI.app
+          codesign --verify --deep "$app" && lipo -archs "$app/Contents/MacOS/mochi"
+          export MOCHI_PROFILE_DIR="$RUNNER_TEMP/profil"
+          "$app/Contents/MacOS/mochi" & pid=$!
+          sleep 20; screencapture -x capture-macOS.png || true
+          kill -0 $pid; kill $pid
+          test -f "$MOCHI_PROFILE_DIR/mochi.db"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MOCHI-${{ matrix.nom }}
+          path: |
+            ${{ matrix.paquets }}
+            capture-*.png
+          if-no-files-found: warn
+          retention-days: 14

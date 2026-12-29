@@ -64,7 +64,8 @@ fn strip_prefix_ci(path: &Path, root: &Path) -> Option<PathBuf> {
 
 /// Refuse les flux NTFS (`fichier:flux`), les périphériques (`CON`, `NUL`) et les noms que Windows réécrit.
 fn valid_name(name: &str) -> bool {
-    if name.contains([':', '<', '>', '"', '|', '?', '*', '\0']) || name.ends_with(['.', ' ']) {
+    // Une barre inversée est permise dans un nom sous Unix, mais « ..\\x » tromperait le reste de l'application.
+    if name.contains(['\\', ':', '<', '>', '"', '|', '?', '*', '\0']) || name.ends_with(['.', ' ']) {
         return false;
     }
     let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
@@ -104,7 +105,13 @@ pub fn is_git_internal(root: &Path, path: &Path) -> bool {
 /// Dossier du programme installé, sous une forme comparable.
 fn program_dir() -> Option<PathBuf> {
     let exe = dunce::canonicalize(std::env::current_exe().ok()?).ok()?;
-    Some(PathBuf::from(exe.parent()?.to_string_lossy().to_lowercase()))
+    // macOS : tout le dossier « MOCHI.app ». Linux : le programme seul, car il partage son dossier avec d'autres.
+    let own = match exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) {
+        Some(bundle) => bundle,
+        None if cfg!(target_os = "linux") => &exe,
+        None => exe.parent()?,
+    };
+    Some(PathBuf::from(own.to_string_lossy().to_lowercase()))
 }
 
 /// Code source, programme ou données de MOCHI : il ne les modifie jamais sans un accord, même en mode automatique.
@@ -117,7 +124,8 @@ pub fn is_own_code(path: &Path) -> bool {
 
 /// Une commande lancée dans le code de MOCHI, ou qui nomme ses dossiers.
 pub fn touches_own_code(command: &str, cwd: &Path) -> bool {
-    let low = command.to_lowercase().replace('/', "\\");
+    let low = command.to_lowercase();
+    let low = if cfg!(windows) { low.replace('/', "\\") } else { low };
     is_own_code(cwd) || low.contains("app.mochi.") || program_dir().is_some_and(|d| low.contains(&*d.to_string_lossy()))
 }
 
@@ -139,15 +147,25 @@ pub fn check_workspace(raw: &str) -> Result<PathBuf, String> {
     if !real.is_dir() {
         return Err(trf!("Ce n'est pas un dossier : {raw}", "Not a folder: {raw}"));
     }
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).map(|h| dunce::canonicalize(&h).unwrap_or(h));
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).map(|h| dunce::canonicalize(&h).unwrap_or(h));
     let protected = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
         .iter()
         .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
-        .any(|p| strip_prefix_ci(&real, &p).is_some());
+        .any(|p| strip_prefix_ci(&real, &p).is_some())
+        || (cfg!(unix) && is_system_folder(&real));
     if real.parent().is_none() || protected || home.is_some_and(|h| strip_prefix_ci(&h, &real).is_some()) {
         return Err(tr!("Ce dossier est trop large ou réservé au système. Choisissez un dossier de projet.", "This folder is too broad or reserved for the system. Choose a project folder.").into());
     }
     Ok(real)
+}
+
+/// Dossiers du système sous macOS et Linux. Les dossiers temporaires de macOS sont dans /private/var/folders.
+fn is_system_folder(path: &Path) -> bool {
+    const SYSTEM: &[&str] = &[
+        "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr", "/var", "/private/etc", "/private/var", "/System", "/Library", "/Applications", "/cores",
+    ];
+    let temporary = ["/var/folders", "/private/var/folders", "/var/tmp", "/private/var/tmp"];
+    SYSTEM.iter().any(|s| path.starts_with(s)) && !temporary.iter().any(|t| path.starts_with(t) && path != Path::new(t))
 }
 
 #[cfg(test)]
@@ -209,6 +227,20 @@ mod tests {
         let project = temp();
         assert!(check_workspace(&project.to_string_lossy()).is_ok());
         std::fs::remove_dir_all(project).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuse_un_lien_sortant_et_le_systeme() {
+        let (root, other) = (temp(), temp());
+        std::os::unix::fs::symlink(&other, root.join("lien")).unwrap();
+        assert!(resolve(&root, "lien/src/a.txt").is_err() && resolve(&root, "lien/nouveau.txt").is_err());
+        assert!(check_workspace(&root.to_string_lossy()).is_ok(), "un dossier temporaire convient");
+        for bad in ["/", "/etc", "/usr/bin", &std::env::var("HOME").unwrap()] {
+            assert!(check_workspace(bad).is_err(), "{bad}");
+        }
+        std::fs::remove_dir_all(root).unwrap();
+        std::fs::remove_dir_all(other).unwrap();
     }
 
     #[test]

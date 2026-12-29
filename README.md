@@ -60,7 +60,7 @@ Les agents travaillent en même temps quand leurs tâches sont indépendantes. V
 
 ## Installer
 
-Télécharger `MOCHI_0.3.0_x64-setup.exe` depuis la page [Releases](https://github.com/Kehazy/mochi/releases/latest), puis le lancer. L'installation se fait pour l'utilisateur courant, sans droits administrateur.
+Télécharger `MOCHI_0.4.0_x64-setup.exe` depuis la page [Releases](https://github.com/Kehazy/mochi/releases/latest), puis le lancer. L'installation se fait pour l'utilisateur courant, sans droits administrateur.
 
 > [!NOTE]
 > L'installateur n'est pas signé : Windows SmartScreen peut afficher un avertissement.
