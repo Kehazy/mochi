@@ -176,10 +176,91 @@ impl Team {
             .map(|w| paths::check_workspace(w).map(|p| p.to_string_lossy().into_owned()))
             .transpose()
             .map_err(AppError::Msg)?;
-        let settings = self.store().settings()?;
+        let (members, absent) = self.gather(self.store().agents()?)?;
 
+        let mission = Mission {
+            id: new_id(),
+            title: tools::short(objective, 60),
+            objective: objective.into(),
+            workspace,
+            status: "running".into(),
+            result: String::new(),
+            limits,
+            members: members.iter().map(|m| m.profile.clone()).collect(),
+            usage: Usage::default(),
+            created_at: now(),
+            finished_at: None,
+        };
+        self.store().add_mission(&mission)?;
+        let known = urls_in(objective);
+        self.launch(mission, members, absent, vec![], known, |live, st| {
+            live.post(st, "user", &live.manager().profile.id, "message", objective, None);
+            live.deliver(st, live.manager(), trf!("[Mission confiée par l'utilisateur]\n{objective}", "[Mission assigned by the user]\n{objective}"));
+        })
+    }
+
+    /// Reprend une mission arrêtée, coupée ou en échec : ce qui est terminé le reste, et chaque agent retrouve son fil.
+    /// Les agents reprennent avec leur fiche actuelle, et les limites des réglages s'ajoutent à ce qui est déjà consommé.
+    pub fn resume(self: &Arc<Self>, mission_id: &str) -> Result<Mission> {
+        if self.is_running(mission_id) {
+            return Err(AppError::msg(tr!("Cette mission est déjà en cours.", "This mission is already running.")));
+        }
+        let mut mission = self.store().mission(mission_id)?;
+        if mission.status == "completed" {
+            return Err(AppError::msg(tr!("Cette mission est terminée.", "This mission is completed.")));
+        }
+        if let Some(w) = &mission.workspace {
+            paths::check_workspace(w).map_err(AppError::Msg)?;
+        }
+        let agents = self.store().agents()?;
+        let took_part = |id: &str| mission.members.iter().any(|m| m.id == id);
+        let (members, mut absent) = self.gather(agents.iter().filter(|a| took_part(&a.id)).cloned().collect())?;
+        absent.extend(mission.members.iter().filter(|m| !agents.iter().any(|a| a.id == m.id && a.enabled)).map(|m| m.name.clone()));
+
+        let mut tasks = self.store().mission_tasks(mission_id)?;
+        for t in tasks.iter_mut().filter(|t| t.status == "interrupted") {
+            t.finished_at = None;
+            if members.iter().any(|m| m.profile.id == t.agent_id) {
+                t.status = "pending".into();
+            } else {
+                t.status = "failed".into();
+                t.result = tr!("L'agent n'est plus disponible : réattribue cette tâche.", "The agent is no longer available: reassign this task.").into();
+            }
+            self.store().save_task(t)?;
+        }
+        let limits = self.store().settings()?.team;
+        mission.limits = TeamLimits { max_tokens: limits.max_tokens + mission.usage.input_tokens + mission.usage.output_tokens, ..limits };
+        // Les agents absents restent dans la liste : leurs tâches passées gardent leur nom.
+        for m in &mut mission.members {
+            if let Some(live) = members.iter().find(|x| x.profile.id == m.id) {
+                m.clone_from(&live.profile);
+            }
+        }
+        mission.status = "running".into();
+        mission.result = String::new();
+        mission.finished_at = None;
+        self.store().relaunch_mission(&mission)?;
+
+        let mut known = urls_in(&mission.objective);
+        known.extend(self.store().team_messages(mission_id)?.iter().filter(|m| m.sender == "user").flat_map(|m| urls_in(&m.content)));
+        self.launch(mission, members, absent, tasks, known, |live, st| {
+            live.post(st, "user", &live.manager().profile.id, "message", tr!("Reprends la mission là où elle s'est arrêtée.", "Resume the mission where it stopped."), None);
+            let text = trf!(
+                "[Mission reprise par l'utilisateur]\nElle s'était arrêtée avant la fin. Les tâches interrompues redémarrent seules ; ne recrée pas ce qui est terminé.\n{}\nRelance ou réattribue les tâches en échec avec update_task, puis attends les résultats. S'il ne reste rien à faire, conclus avec finish_mission.",
+                "[Mission resumed by the user]\nIt had stopped before the end. Interrupted tasks restart by themselves; do not recreate what is completed.\n{}\nRetry or reassign the failed tasks with update_task, then wait for the results. If nothing is left to do, conclude with finish_mission.",
+                live.report(st)
+            );
+            live.deliver(st, live.manager(), text);
+            st.joined.extend(st.tasks.iter().filter(|t| t.attempts > 0).map(|t| t.agent_id.clone()));
+            live.schedule(st);
+        })
+    }
+
+    /// Agents prêts à travailler, et nom de ceux à qui il manque une clé ou un modèle.
+    fn gather(&self, profiles: Vec<Profile>) -> Result<(Vec<Member>, Vec<String>)> {
+        let settings = self.store().settings()?;
         let (mut members, mut absent) = (vec![], vec![]);
-        for profile in self.store().agents()?.into_iter().filter(|p| p.enabled) {
+        for profile in profiles.into_iter().filter(|p| p.enabled) {
             let own = profile.settings(&settings);
             let ready = self.agent.provider(&own, &own.provider).map(|_| ()).map_err(|e| e.to_string());
             let ready = ready.and_then(|_| if own.model().is_empty() { Err(tr!("aucun modèle choisi", "no model selected").into()) } else { Ok(()) });
@@ -195,34 +276,24 @@ impl Team {
         if !members.iter().any(|m| m.profile.manager) {
             return Err(AppError::msg(tr!("L'équipe n'a pas de Manager.", "The team has no Manager.")));
         }
+        Ok((members, absent))
+    }
 
-        let mission = Mission {
-            id: new_id(),
-            title: tools::short(objective, 60),
-            objective: objective.into(),
-            workspace: workspace.clone(),
-            status: "running".into(),
-            result: String::new(),
-            limits,
-            members: members.iter().map(|m| m.profile.clone()).collect(),
-            usage: Usage::default(),
-            created_at: now(),
-            finished_at: None,
-        };
-        self.store().add_mission(&mission)?;
+    /// Fait vivre une mission déjà enregistrée. `open` remet les premiers messages.
+    fn launch(self: &Arc<Self>, mission: Mission, members: Vec<Member>, absent: Vec<String>, tasks: Vec<Task>, known: Vec<String>, open: impl FnOnce(&Live, &mut State)) -> Result<Mission> {
         let live = Arc::new(Live {
             id: mission.id.clone(),
-            workspace,
+            workspace: mission.workspace.clone(),
             members,
             files: SharedFiles::new(self.store().clone(), self.agent.exec.sink.clone(), mission.id.clone()),
             agent: self.agent.clone(),
-            known_urls: Arc::new(Mutex::new(urls_in(objective).into_iter().collect())),
+            known_urls: Arc::new(Mutex::new(known.into_iter().collect())),
             cancel: CancellationToken::new(),
             over: Notify::new(),
-            permits: Semaphore::new(limits.max_parallel as usize),
+            permits: Semaphore::new(mission.limits.max_parallel as usize),
             state: Mutex::new(State {
                 mission: mission.clone(),
-                tasks: vec![],
+                tasks,
                 active: 0,
                 stalls: 0,
                 nudges: HashMap::new(),
@@ -235,15 +306,20 @@ impl Team {
                 outcome: None,
             }),
         });
-        self.live.lock().unwrap().insert(mission.id.clone(), live.clone());
+        {
+            let mut all = self.live.lock().unwrap();
+            if all.contains_key(&mission.id) {
+                return Err(AppError::msg(tr!("Cette mission est déjà en cours.", "This mission is already running.")));
+            }
+            all.insert(mission.id.clone(), live.clone());
+        }
         live.emit(AgentEvent::TeamMission { mission: mission.clone() });
         {
             let mut st = live.lock();
             if !absent.is_empty() {
                 live.post(&mut st, "system", "all", "notification", &trf!("Agents absents de cette mission : {}.", "Agents missing from this mission: {}.", absent.join(", ")), None);
             }
-            live.post(&mut st, "user", &live.manager().profile.id, "message", objective, None);
-            live.deliver(&mut st, live.manager(), trf!("[Mission confiée par l'utilisateur]\n{objective}", "[Mission assigned by the user]\n{objective}"));
+            open(&live, &mut st);
         }
         let team = self.clone();
         tokio::spawn(async move {
@@ -398,6 +474,9 @@ impl Live {
             let mut text = trf!("[Tâche {} confiée par {}] {}\n\n{}\n", "[Task {} assigned by {}] {}\n\n{}\n", t.id, self.name(&t.created_by), t.title, t.description);
             for d in st.tasks.iter().filter(|x| t.depends_on.contains(&x.id)) {
                 let _ = tr_write!(text, "\n--- Résultat de {} ({}, {}) ---\n{}\n", "\n--- Result from {} ({}, {}) ---\n{}\n", d.id, d.title, self.name(&d.agent_id), tools::truncate_middle(&d.result, 8000));
+            }
+            if t.attempts > 0 && t.result.is_empty() {
+                text += tr!("\nCette tâche avait été interrompue. Vérifie ce qui est déjà fait, puis continue sans le refaire.\n", "\nThis task had been interrupted. Check what is already done, then continue without redoing it.\n");
             }
             let _ = tr_write!(text, "\nQuand c'est fini, appelle complete_task avec task={}.", "\nWhen it is finished, call complete_task with task={}.", t.id);
             let t = &mut st.tasks[i];
@@ -733,7 +812,8 @@ impl Live {
         let mut st = self.lock();
         for i in 0..st.tasks.len() {
             if matches!(st.tasks[i].status.as_str(), "running" | "pending") {
-                st.tasks[i].status = "cancelled".into();
+                // Et non « cancelled » : une tâche annulée par le Manager ne redémarre pas à la reprise.
+                st.tasks[i].status = "interrupted".into();
                 st.tasks[i].finished_at = Some(now());
                 self.save(&st.tasks[i]);
             }

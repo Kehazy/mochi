@@ -597,8 +597,80 @@ async fn arret_immediat_d_une_mission() {
     assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
     assert_eq!(end.status, "cancelled");
     assert!(!o.team.is_running(&m.id) && !o.project().join("x.txt").exists());
-    assert!(o.tasks(&m).iter().all(|t| t.2 == "cancelled"));
+    assert!(o.tasks(&m).iter().all(|t| t.2 == "interrupted"));
     assert!(!o.team.stop(&m.id));
+}
+
+/// Research rend T1, puis Developer reste bloqué sur T2 jusqu'à la reprise. T3 est annulée par le Manager.
+fn interrupted_script(t: &Turn) -> Reply {
+    match t.who {
+        "Manager" if t.got("Mission confiée") => claude("", &[
+            ("create_tasks", json!({"tasks": [task("a", "Research", &[]), task("b", "Developer", &["a"]), task("c", "Tester", &["b"])]})),
+            ("update_task", json!({"task": "T3", "action": "cancel"})),
+        ]),
+        "Manager" if t.got("[Tâche T2 terminée]") => finish("tout est fait"),
+        "Manager" if t.got("[Mission reprise") && t.got("T2 [failed]") => claude("", &[("update_task", json!({"task": "T2", "action": "reassign", "assignee": "Analyst"}))]),
+        "Research" if t.got("[Tâche T1") => done("T1", "résultat-de-recherche"),
+        "Developer" if t.got("avait été interrompue") => done("T2", "code-repris"),
+        "Developer" if t.got("[Tâche T2") => Reply { hang: true, ..Reply::ok("") },
+        "Analyst" if t.got("[Tâche T2") => done("T2", "code-de-secours"),
+        _ => quiet(),
+    }
+}
+
+/// Attend que Developer travaille sur T2.
+async fn until_stuck(o: &Office) {
+    let start = Instant::now();
+    while !o.mock.requests.lock().unwrap().iter().any(|r| who(&r.body) == "Developer") {
+        assert!(start.elapsed() < Duration::from_secs(20), "Developer n'a pas démarré");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reprend_une_mission_arretee() {
+    let mut o = office(interrupted_script, |_| {}).await;
+    let m = o.start(TeamLimits::default());
+    until_stuck(&o).await;
+    assert!(o.team.resume(&m.id).is_err(), "elle tourne encore");
+    o.team.stop(&m.id);
+    let stopped = o.finish(&m).await;
+    let states = |o: &Office| o.tasks(&m).into_iter().map(|t| t.2).collect::<Vec<_>>();
+    assert_eq!(states(&o), ["done", "interrupted", "cancelled"]);
+
+    let from = o.mock.requests.lock().unwrap().len();
+    let resumed = o.team.resume(&m.id).unwrap();
+    assert_eq!(resumed.limits.max_tokens, TeamLimits::default().max_tokens + stopped.usage.input_tokens + stopped.usage.output_tokens);
+    let end = o.finish(&m).await;
+    assert_eq!((end.status.as_str(), end.result.as_str()), ("completed", "tout est fait"));
+    assert!(end.usage.input_tokens > stopped.usage.input_tokens, "la consommation se cumule");
+    // Ce qui était fait n'est pas refait, et ce qui était annulé ne revient pas.
+    assert_eq!(states(&o), ["done", "done", "cancelled"]);
+    let requests = o.mock.requests.lock().unwrap()[from..].to_vec();
+    assert!(!requests.iter().any(|r| ["Research", "Tester"].contains(&who(&r.body))));
+    // Developer retrouve son fil et le résultat dont il dépend ; le Manager sait où en est la mission.
+    let thread_of = |name: &str| thread(&requests.iter().find(|r| who(&r.body) == name).unwrap().body).join("\n");
+    assert!(thread_of("Developer").matches("[Tâche T2").count() >= 2 && thread_of("Developer").contains("résultat-de-recherche"));
+    assert!(thread_of("Manager").contains("Mission confiée") && thread_of("Manager").contains("T1 [done]"));
+    assert!(o.team.resume(&m.id).is_err(), "une mission terminée ne reprend pas");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reprend_apres_une_coupure_sans_l_agent_supprime() {
+    let mut o = office(interrupted_script, |_| {}).await;
+    let m = o.start(TeamLimits::default());
+    until_stuck(&o).await;
+    // MOCHI se ferme brutalement, puis l'utilisateur désactive Developer.
+    let (dir, mock) = (std::mem::take(&mut o.dir), o.mock.clone());
+    drop(o);
+    let mut o = open(dir, mock, None);
+    assert_eq!(o.store.mission(&m.id).unwrap().status, "interrupted");
+    o.team.save_agent(Profile { enabled: false, ..o.agent("Developer") }).unwrap();
+    o.team.resume(&m.id).unwrap();
+    let end = o.finish(&m).await;
+    assert_eq!(end.status, "completed", "{}", end.result);
+    assert_eq!(o.tasks(&m)[1], ("T2".into(), "Analyst".into(), "done".into()));
+    assert!(o.store.team_messages(&m.id).unwrap().iter().any(|x| x.content.contains("Agents absents de cette mission : Developer")));
 }
 
 // 10. Persistance après redémarrage

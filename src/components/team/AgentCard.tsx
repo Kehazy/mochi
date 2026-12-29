@@ -4,7 +4,7 @@ import type { MemberStatus, Profile, Task } from "../../services/types";
 import { Mochi, type Mood } from "../Mochi";
 import { tr } from "../../services/i18n";
 
-export const taskText: Record<Task["status"], string> = { pending: tr("à venir", "upcoming"), running: tr("en cours", "running"), done: tr("terminée", "completed"), failed: tr("échouée", "failed"), cancelled: tr("annulée", "cancelled") };
+export const taskText: Record<Task["status"], string> = { pending: tr("à venir", "upcoming"), running: tr("en cours", "running"), done: tr("terminée", "completed"), failed: tr("échouée", "failed"), cancelled: tr("annulée", "cancelled"), interrupted: tr("interrompue", "interrupted") };
 
 const statusText: Record<MemberStatus, string> = {
   idle: tr("Disponible", "Available"),

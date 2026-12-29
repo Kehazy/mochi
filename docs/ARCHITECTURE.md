@@ -51,6 +51,8 @@ Déroulement :
 4. `complete_task` prévient le demandeur, le Manager et débloque la suite. Un agent en panne met sa tâche en échec, et le Manager la relance ou la réattribue (4 tentatives au plus).
 5. `finish_mission` n'est accepté que si aucune tâche n'est ouverte.
 
+Reprise (`Team::resume`) : une mission arrêtée, coupée ou en échec garde ses tâches terminées. Celles qui étaient en cours ou à venir passent à `interrupted`, puis redémarrent avec le fil de leur agent. Les accords donnés ne sont pas conservés.
+
 Garde-fous : 12 messages au plus entre deux agents sans progrès, message identique refusé, 60 tâches par mission, relances limitées quand plus personne n'avance, limites de jetons et de durée. L'attente d'une confirmation ne compte pas dans la durée.
 
 Fichiers communs (`team/files.rs`) : un agent ne peut pas remplacer un fichier qu'il n'a pas lu, ou qu'un collègue a changé depuis. Chaque modification faite avec les outils de fichiers est conservée et peut être restaurée, sauf pour un contenu binaire, secret ou de plus de 1 Mo. Les documents partagés suivent la même règle avec `base_version`.

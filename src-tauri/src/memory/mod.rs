@@ -202,7 +202,7 @@ impl Store {
         // Une tâche encore « running » au démarrage a été coupée par la fermeture de l'application.
         db.execute("UPDATE runs SET status = 'interrupted', finished_at = ?1 WHERE status = 'running'", [now()])?;
         db.execute("UPDATE missions SET status = 'interrupted', finished_at = ?1 WHERE status = 'running'", [now()])?;
-        db.execute("UPDATE mission_tasks SET status = 'cancelled' WHERE status IN ('running', 'pending') AND mission_id IN (SELECT id FROM missions WHERE status = 'interrupted')", [])?;
+        db.execute("UPDATE mission_tasks SET status = 'interrupted' WHERE status IN ('running', 'pending') AND mission_id IN (SELECT id FROM missions WHERE status = 'interrupted')", [])?;
         db.execute("UPDATE actions SET status = 'cancelled' WHERE status = 'running'", [])?;
         Ok(Self { db: Mutex::new(db) })
     }

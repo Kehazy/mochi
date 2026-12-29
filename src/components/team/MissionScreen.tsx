@@ -1,4 +1,4 @@
-import { ArrowLeft, OctagonX, Trash2 } from "lucide-react";
+import { ArrowLeft, OctagonX, Play, Trash2 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useTeam } from "../../hooks/useTeam";
@@ -94,7 +94,8 @@ function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> })
 }
 
 export function MissionScreen({ s }: { s: MissionState }) {
-  const { close, attempt, refresh, edit } = useTeam();
+  const { close, attempt, refresh, edit, open } = useTeam();
+  const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<keyof typeof tabs>("feed");
   const [ask, setAsk] = useState(false);
   const { mission } = s;
@@ -130,7 +131,26 @@ export function MissionScreen({ s }: { s: MissionState }) {
             <Button onClick={() => setAsk(false)}>{tr("Garder", "Keep")}</Button>
           </>
         ) : (
-          <IconButton label={tr("Supprimer la mission", "Delete mission")} onClick={() => setAsk(true)}><Trash2 size={16} /></IconButton>
+          <>
+            {mission.status !== "completed" && (
+              <Button
+                tone="primary"
+                disabled={busy}
+                title={tr("Garde ce qui est terminé et relance le reste", "Keeps what is completed and restarts the rest")}
+                onClick={async () => {
+                  setBusy(true);
+                  await attempt(async () => {
+                    await api.resumeMission(mission.id);
+                    await open(mission.id);
+                  });
+                  setBusy(false);
+                }}
+              >
+                <Play size={16} /> {tr("Reprendre la mission", "Resume mission")}
+              </Button>
+            )}
+            <IconButton label={tr("Supprimer la mission", "Delete mission")} onClick={() => setAsk(true)}><Trash2 size={16} /></IconButton>
+          </>
         )}
       </header>
 

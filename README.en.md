@@ -64,7 +64,7 @@ Download `MOCHI_0.2.1_x64-setup.exe` from the [Releases](https://github.com/Keha
 2. Choose a working folder below the input box.
 3. Describe the result you want. Type `/` for shortcuts. An image can be pasted, dropped or chosen, if the model can read them.
 
-For a team mission, open **Team** and choose a shared folder. **Limits** caps the tokens, the duration and the number of simultaneous agents: a mission uses noticeably more than a conversation, because each agent sends its own history.
+For a team mission, open **Team** and choose a shared folder. A stopped or interrupted mission restarts with **Resume mission**, without redoing what is completed. **Limits** caps the tokens, the duration and the number of simultaneous agents: a mission uses noticeably more than a conversation, because each agent sends its own history.
 
 **Languages:** English and French. MOCHI follows the Windows language; you can change it in **Settings > General**.
 

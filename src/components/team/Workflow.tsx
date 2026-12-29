@@ -8,7 +8,7 @@ import { tr } from "../../services/i18n";
 const W = 190, H = 84, GX = 40, GY = 18;
 
 const edge: Record<Task["status"], string> = {
-  pending: "border-line", running: "border-accent", done: "border-ok/50", failed: "border-danger/70", cancelled: "border-line opacity-55",
+  pending: "border-line", running: "border-accent", done: "border-ok/50", failed: "border-danger/70", cancelled: "border-line opacity-55", interrupted: "border-warn/60",
 };
 
 function Graph({ s, agents }: { s: MissionState; agents: Map<string, Profile> }) {

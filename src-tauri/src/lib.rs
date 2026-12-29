@@ -140,6 +140,7 @@ pub fn run() {
             commands::delete_team_memory,
             commands::open_mission,
             commands::start_mission,
+            commands::resume_mission,
             commands::stop_mission,
             commands::stop_everything,
             commands::delete_mission,

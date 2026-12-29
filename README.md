@@ -70,7 +70,7 @@ Télécharger `MOCHI_0.2.1_x64-setup.exe` depuis la page [Releases](https://gith
 2. Choisir un dossier de travail sous la zone de saisie.
 3. Décrire le résultat voulu. Taper `/` affiche des raccourcis. Une image peut être collée, glissée ou choisie, si le modèle sait les lire.
 
-Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. **Limites** borne les jetons, la durée et le nombre d'agents simultanés : une mission consomme nettement plus qu'une conversation, car chaque agent envoie son propre historique.
+Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. Une mission arrêtée ou coupée se relance avec **Reprendre la mission**, sans refaire ce qui est terminé. **Limites** borne les jetons, la durée et le nombre d'agents simultanés : une mission consomme nettement plus qu'une conversation, car chaque agent envoie son propre historique.
 
 **Langues :** français et anglais. MOCHI suit la langue de Windows ; le choix se change dans **Paramètres > Général**.
 

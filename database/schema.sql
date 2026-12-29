@@ -107,7 +107,7 @@ CREATE TABLE mission_tasks (
     description TEXT NOT NULL,
     agent_id    TEXT NOT NULL,
     created_by  TEXT NOT NULL,
-    status      TEXT NOT NULL,               -- pending | running | done | failed | cancelled
+    status      TEXT NOT NULL,               -- pending | running | done | failed | cancelled | interrupted
     depends_on  TEXT NOT NULL,               -- JSON : identifiants de tâches
     result      TEXT NOT NULL DEFAULT '',
     attempts    INTEGER NOT NULL DEFAULT 0,

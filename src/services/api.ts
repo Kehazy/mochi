@@ -40,6 +40,7 @@ export const api = {
   mission: (id: string) => invoke<MissionView>("open_mission", { id }),
   startMission: (objective: string, workspace: string | null, limits: TeamLimits) =>
     invoke<Mission>("start_mission", { objective, workspace, limits }),
+  resumeMission: (id: string) => invoke<Mission>("resume_mission", { id }),
   stopMission: (id: string) => invoke<boolean>("stop_mission", { id }),
   stopEverything: () => invoke<number>("stop_everything"),
   deleteMission: (id: string) => invoke<void>("delete_mission", { id }),

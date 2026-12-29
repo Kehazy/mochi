@@ -415,6 +415,11 @@ pub async fn start_mission(state: App<'_>, objective: String, workspace: Option<
 }
 
 #[tauri::command]
+pub async fn resume_mission(state: App<'_>, id: String) -> Result<Mission> {
+    state.team.resume(&id)
+}
+
+#[tauri::command]
 pub async fn stop_mission(state: App<'_>, id: String) -> Result<bool> {
     Ok(state.team.stop(&id))
 }

@@ -280,6 +280,13 @@ impl Store {
         Ok(())
     }
 
+    /// Remet en route une mission arrêtée, avec ses agents et ses limites du moment.
+    pub(super) fn relaunch_mission(&self, m: &Mission) -> Result<()> {
+        self.update_mission(m)?;
+        self.db().execute("UPDATE missions SET limits = ?2, members = ?3 WHERE id = ?1", params![m.id, serde_json::to_string(&m.limits)?, serde_json::to_string(&m.members)?])?;
+        Ok(())
+    }
+
     pub fn mission(&self, id: &str) -> Result<Mission> {
         self.db()
             .query_row(&format!("SELECT {MISSION} FROM missions WHERE id = ?1"), [id], mission)
@@ -300,9 +307,10 @@ impl Store {
         Ok(())
     }
 
+    /// Une session existe déjà quand la mission reprend : l'agent garde son fil.
     pub(super) fn add_session(&self, id: &str, mission_id: &str, title: &str, workspace: Option<&str>) -> Result<()> {
         self.db().execute(
-            "INSERT INTO conversations (id, title, mission_id, workspace, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+            "INSERT OR IGNORE INTO conversations (id, title, mission_id, workspace, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
             params![id, title, mission_id, workspace, now()],
         )?;
         Ok(())

@@ -15,6 +15,15 @@ const reply = (body) => {
   const who = /^Tu es (.+?), membre/.exec(body.system)?.[1];
   const last = JSON.stringify(body.messages.at(-1)), all = JSON.stringify(body.messages);
   const got = (s) => last.includes(s);
+  if (all.includes("Range les notes") || all.includes("Trier les notes")) {
+    if (who === "Manager") {
+      if (got("Mission confiée")) return { calls: [["create_tasks", { tasks: [task("tri", "Analyst", "Trier les notes", "Trie les notes par date.")] }]] };
+      if (got("[Tâche T1 terminée]")) return { calls: [["finish_mission", { success: true, result: "Les notes sont rangées." }]] };
+      return { text: "J'attends." };
+    }
+    // Bloqué jusqu'à la reprise.
+    return got("avait été interrompue") ? { calls: [done("T1", "Notes triées.")] } : { hang: true, text: "Je trie" };
+  }
   if (who === "Manager") {
     if (got("Mission confiée")) return { text: "Je répartis le travail.", delay: 500, calls: [["create_tasks", { tasks: [
       task("recherche", "Research", "Choisir le format d'heure", "Compare les formats d'heure et recommande-en un, avec la raison."),
@@ -109,6 +118,21 @@ try {
   await click("Retour à l'équipe");
   await has("Les horloges de l'équipe utilisent le format 24 heures");
   await shot("27-tableau");
+
+  // Une mission arrêtée reprend là où elle en était.
+  await run(`window.__TAURI_INTERNALS__.invoke("start_mission", { objective: "Range les notes", workspace: null, limits: { max_tokens: 500000, max_minutes: 10, max_parallel: 4 } }).then(() => 1)`);
+  await until("seconde mission", `[...document.querySelectorAll("li button")].some(b => b.innerText.startsWith("Range les notes"))`);
+  await run(`[...document.querySelectorAll("li button")].find(b => b.innerText.startsWith("Range les notes")).click()`);
+  await has("Je trie");
+  await click("Arrêter la mission");
+  await until("mission arrêtée", `document.querySelector("header p")?.innerText === "Arrêtée"`);
+  await has("interrompue");
+  await shot("28-arretee");
+  await click("Reprendre la mission");
+  await has("Les notes sont rangées.");
+  equal(await run(`[...document.querySelectorAll("button")].some(b => b.innerText.includes("Reprendre la mission"))`), false, "la mission arrêtée a repris et s'est terminée");
+  await shot("29-reprise");
+  await click("Retour à l'équipe");
 
   await cdp("Page.reload");
   await until("rechargement", `!!${app.find("Équipe")}`);

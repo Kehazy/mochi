@@ -261,7 +261,7 @@ export interface Task {
   description: string;
   agent_id: string;
   created_by: string;
-  status: "pending" | "running" | "done" | "failed" | "cancelled";
+  status: "pending" | "running" | "done" | "failed" | "cancelled" | "interrupted";
   depends_on: string[];
   result: string;
   attempts: number;
