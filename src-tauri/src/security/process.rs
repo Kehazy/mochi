@@ -4,7 +4,7 @@
 //! descendants à l'arrêt. Ce n'est pas un bac à sable : la commande garde les droits de
 //! l'utilisateur, d'où la confirmation préalable.
 
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{collections::VecDeque, path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
     process::Command,
@@ -141,6 +141,36 @@ mod job {
 
 const MAX_OUTPUT: usize = 2_000_000;
 
+/// Garde le début et la fin d'une sortie trop longue : les erreurs sont souvent à la fin.
+#[derive(Default)]
+struct Capture {
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
+    omitted: usize,
+}
+
+impl Capture {
+    fn push(&mut self, bytes: &[u8]) {
+        const HALF: usize = MAX_OUTPUT / 2;
+        let (head, rest) = bytes.split_at(bytes.len().min(HALF - self.head.len()));
+        self.head.extend_from_slice(head);
+        self.tail.extend(rest);
+        let excess = self.tail.len().saturating_sub(HALF);
+        self.tail.drain(..excess);
+        self.omitted += excess;
+    }
+
+    fn text(mut self) -> String {
+        let tail = self.tail.make_contiguous();
+        if self.omitted == 0 {
+            self.head.extend_from_slice(tail);
+            return String::from_utf8_lossy(&self.head).into_owned();
+        }
+        let (head, tail) = (String::from_utf8_lossy(&self.head), String::from_utf8_lossy(tail));
+        trf!("{head}\n\n[… sortie trop longue : {} octets omis …]\n\n{tail}", "{head}\n\n[… output too long: {} bytes omitted …]\n\n{tail}", self.omitted)
+    }
+}
+
 fn pump(mut pipe: impl AsyncRead + Unpin + Send + 'static, tx: mpsc::Sender<Vec<u8>>) {
     tokio::spawn(async move {
         let mut buf = vec![0; 8192];
@@ -180,12 +210,14 @@ pub async fn run(
     pump(child.stdout.take().unwrap(), tx.clone());
     pump(child.stderr.take().unwrap(), tx);
 
-    let mut raw: Vec<u8> = vec![];
+    let (mut captured, mut shown) = (Capture::default(), 0);
     let mut emit = |bytes: Vec<u8>| {
-        if raw.len() < MAX_OUTPUT {
+        // Le direct s'arrête à la limite, pour ne pas noyer l'interface.
+        if shown < MAX_OUTPUT {
+            shown += bytes.len();
             on_output(String::from_utf8_lossy(&bytes).into_owned());
-            raw.extend_from_slice(&bytes);
         }
+        captured.push(&bytes);
     };
     let deadline = tokio::time::sleep(timeout);
     tokio::pin!(deadline);
@@ -216,7 +248,7 @@ pub async fn run(
         }
     };
     let _ = tokio::time::timeout(Duration::from_secs(2), drain).await;
-    Ok(Outcome { end, output: String::from_utf8_lossy(&raw).replace("\r\n", "\n") })
+    Ok(Outcome { end, output: captured.text().replace("\r\n", "\n") })
 }
 
 #[cfg(test)]
@@ -251,6 +283,16 @@ mod tests {
         assert!(o.output.contains("déjà vu"), "{}", o.output);
         assert_eq!(sh("Get-Item C:\\nexiste-pas-mochi", 30, &c).await.end, End::Exited(1));
         assert_eq!(sh("cmd /c exit 0", 30, &c).await.end, End::Exited(0));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn garde_la_fin_d_une_longue_sortie() {
+        let o = sh("Write-Output 'DEBUT'; 1..30 | ForEach-Object { 'x' * 100000 }; Write-Output 'erreur finale'", 60, &CancellationToken::new()).await;
+        assert_eq!(o.end, End::Exited(0));
+        assert!(o.output.starts_with("DEBUT\n"));
+        assert!(o.output.trim_end().ends_with("erreur finale"), "la fin de la sortie est perdue");
+        assert!(o.output.contains("[… sortie trop longue : ") && o.output.len() < MAX_OUTPUT + 200, "{}", o.output.len());
     }
 
     #[cfg(windows)]

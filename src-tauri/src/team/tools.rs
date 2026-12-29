@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     providers::ToolSpec,
+    security::{approval::Preview, Risk},
     tools::{s, short, Assessment, Tool, ToolCtx, ToolOutput},
 };
 use async_trait::async_trait;
@@ -51,6 +52,19 @@ enum Kind {
 struct TeamTool {
     seat: Arc<Seat>,
     kind: Kind,
+}
+
+impl TeamTool {
+    /// Vérifie que l'agent a droit à la mémoire visée. `true` : mémoire personnelle.
+    fn can_remember(&self, i: &Value) -> Result<bool, String> {
+        let me = &self.seat.me;
+        let personal = s(i, "scope") == "personal";
+        if if personal { me.personal_memory } else { me.shared_memory } {
+            Ok(personal)
+        } else {
+            Err(tr!("L'utilisateur n'a pas activé cette mémoire pour toi.", "The user has not enabled this memory for you.").into())
+        }
+    }
 }
 
 fn strings(v: &Value) -> Vec<String> {
@@ -168,6 +182,15 @@ impl Tool for TeamTool {
         }
     }
 
+    async fn assess(&self, _: &ToolCtx, i: &Value) -> Result<Assessment, String> {
+        if self.kind != Kind::Remember {
+            return Ok(Assessment::safe());
+        }
+        self.can_remember(i)?;
+        // Un souvenir est joint aux missions suivantes : une page piégée ne doit pas pouvoir en créer.
+        Ok(Assessment::ask(Risk::Sensitive, tr!("Ce souvenir servira aux prochaines missions.", "This memory will be used in future missions."), Preview::Text { text: s(i, "content").into() }))
+    }
+
     async fn run(&self, _: &ToolCtx, i: &Value, _: &Assessment) -> Result<ToolOutput, String> {
         let (live, me) = (&self.seat.live, &self.seat.me);
         let store = live.store();
@@ -220,10 +243,7 @@ impl Tool for TeamTool {
                 if out.is_empty() { tr!("Aucun document partagé.", "No shared documents.").into() } else { out }
             }
             Kind::Remember => {
-                let personal = s(i, "scope") == "personal";
-                if (personal && !me.personal_memory) || (!personal && !me.shared_memory) {
-                    return Err(tr!("L'utilisateur n'a pas activé cette mémoire pour toi.", "The user has not enabled this memory for you.").into());
-                }
+                let personal = self.can_remember(i)?;
                 let (owner, ws) = if personal { (Some(me.id.as_str()), None) } else { (None, live.workspace.as_deref()) };
                 store.add_team_memory(owner, &me.name, ws, s(i, "content")).map_err(|e| e.to_string())?;
                 tr!("Mémorisé.", "Remembered.").into()

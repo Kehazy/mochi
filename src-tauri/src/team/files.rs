@@ -1,6 +1,7 @@
 //! Fichiers communs : un agent ne peut pas écraser une version qu'il n'a pas lue, et chaque
 //! modification faite avec les outils de fichiers est conservée.
 
+use super::store::Original;
 use crate::{
     events::{AgentEvent, Envelope, EventSink},
     executor::FileGuard,
@@ -30,7 +31,7 @@ pub struct SharedFiles {
     /// Empreinte de la dernière version connue de chaque agent.
     seen: Mutex<HashMap<(String, String), u64>>,
     last_author: Mutex<HashMap<String, String>>,
-    before: Mutex<HashMap<String, Option<String>>>,
+    before: Mutex<HashMap<String, Original>>,
     lock: Arc<tokio::sync::Mutex<()>>,
     /// Compte les modifications : elles montrent que l'équipe avance.
     pub changes: AtomicU64,
@@ -69,6 +70,15 @@ fn text(path: &Path) -> Option<String> {
     if small && !paths::is_secret_file(path) { fs::read_to_string(path).ok() } else { None }
 }
 
+/// Distingue un fichier absent d'un fichier présent mais non conservable.
+fn original(path: &Path) -> Original {
+    match text(path) {
+        Some(t) => Original::Saved(t),
+        None if fs::symlink_metadata(path).is_ok() => Original::Unsaved,
+        None => Original::Absent,
+    }
+}
+
 fn inputs(tool: &str) -> &'static [&'static str] {
     match tool {
         "read_file" | "write_file" | "edit_file" | "delete_file" => &["path"],
@@ -96,8 +106,8 @@ impl AgentFiles {
         if !deleted && content.is_none() {
             return; // Binaire, trop gros ou secret : pas de copie.
         }
-        let before = self.shared.before.lock().unwrap().remove(shown);
-        let before = before.as_ref().map(Option::as_deref);
+        // Seul `create_project` ne passe pas par `before` : il ne crée que des fichiers nouveaux.
+        let before = self.shared.before.lock().unwrap().remove(shown).unwrap_or(Original::Absent);
         if let Ok(file) = self.shared.store.add_file_version(&self.shared.mission_id, shown, &self.agent, content.as_deref(), before) {
             self.shared.sink.emit(Envelope { conversation_id: self.shared.mission_id.clone(), event: AgentEvent::TeamFile { file } });
         }
@@ -137,7 +147,7 @@ impl FileGuard for AgentFiles {
     fn before(&self, root: &Path, tool: &str, input: &Value) {
         for key in inputs(tool) {
             if let Ok(path) = paths::resolve(root, input[*key].as_str().unwrap_or("")) {
-                self.shared.before.lock().unwrap().insert(paths::display(root, &path), text(&path));
+                self.shared.before.lock().unwrap().insert(paths::display(root, &path), original(&path));
             }
         }
     }

@@ -52,7 +52,7 @@ You can also create your own agents. Each one can have its own provider, model, 
 
 ## Install
 
-Download `MOCHI_0.2.0_x64-setup.exe` from the [Releases](https://github.com/Kehazy/mochi/releases/latest) page, then run it. It installs for the current user, without administrator rights.
+Download `MOCHI_0.2.1_x64-setup.exe` from the [Releases](https://github.com/Kehazy/mochi/releases/latest) page, then run it. It installs for the current user, without administrator rights.
 
 > [!NOTE]
 > The installer is not signed: Windows SmartScreen may show a warning.

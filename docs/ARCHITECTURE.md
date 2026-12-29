@@ -52,9 +52,9 @@ Déroulement :
 
 Garde-fous : 12 messages au plus entre deux agents sans progrès, message identique refusé, 60 tâches par mission, relances limitées quand plus personne n'avance, limites de jetons et de durée. L'attente d'une confirmation ne compte pas dans la durée.
 
-Fichiers communs (`team/files.rs`) : un agent ne peut pas remplacer un fichier qu'il n'a pas lu, ou qu'un collègue a changé depuis. Chaque modification faite avec les outils de fichiers est conservée et peut être restaurée. Les documents partagés suivent la même règle avec `base_version`.
+Fichiers communs (`team/files.rs`) : un agent ne peut pas remplacer un fichier qu'il n'a pas lu, ou qu'un collègue a changé depuis. Chaque modification faite avec les outils de fichiers est conservée et peut être restaurée, sauf pour un contenu binaire, secret ou de plus de 1 Mo. Les documents partagés suivent la même règle avec `base_version`.
 
-Mémoires : personnelle (visible par l'agent seul) et partagée. Au début d'une mission, chaque agent reçoit les souvenirs et résultats passés qui ont des mots en commun avec l'objectif. C'est une recherche par mots, pas une recherche sémantique.
+Mémoires : personnelle (visible par l'agent seul) et partagée. Au début d'une mission, chaque agent reçoit les souvenirs et résultats passés qui ont des mots en commun avec l'objectif, sauf ceux d'un autre dossier de travail. Un nouveau souvenir demande un accord. C'est une recherche par mots, pas une recherche sémantique.
 
 ## Fournisseurs
 

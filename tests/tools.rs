@@ -61,6 +61,26 @@ async fn fichiers_confines() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn deplacer_un_secret_demande_confirmation() {
+    let mut r = rig(vec![], auto).await;
+    std::fs::write(r.dir.join(".env"), "TOKEN=1").unwrap();
+    std::fs::write(r.dir.join("a.txt"), "a").unwrap();
+    let (a, asked) = calls(
+        &mut r,
+        &[
+            ("move_file", json!({"from": ".env", "to": "notes.txt"})),
+            ("move_file", json!({"from": "a.txt", "to": "b.txt"})),
+            ("move_file", json!({"from": "b.txt", "to": ".env.local"})),
+        ],
+    )
+    .await;
+    assert!(a.iter().all(|x| x.status == "ok"), "{a:?}");
+    // Même en mode automatique, sauf pour le fichier ordinaire.
+    assert_eq!(a.iter().map(|x| x.risk.as_str()).collect::<Vec<_>>(), ["critical", "sensitive", "critical"]);
+    assert_eq!(asked, ["move_file", "move_file"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn squelettes_de_projet_testes() {
     let mut r = rig(vec![], auto).await;
     let (a, _) = calls(

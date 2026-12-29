@@ -18,6 +18,10 @@ impl Tool for Remember {
     fn label(&self, input: &Value) -> String {
         trf!("Mémoriser : {}", "Remember: {}", short(s(input, "content"), 70))
     }
+    /// Un souvenir est joint aux conversations suivantes : une page piégée ne doit pas pouvoir en créer.
+    async fn assess(&self, _: &ToolCtx, input: &Value) -> Result<Assessment, String> {
+        Ok(Assessment::ask(Risk::Sensitive, tr!("Ce souvenir sera joint à vos prochaines conversations.", "This memory will be attached to your future conversations."), Preview::Text { text: s(input, "content").into() }))
+    }
     async fn run(&self, ctx: &ToolCtx, input: &Value, _: &Assessment) -> Result<ToolOutput, String> {
         let kind = s(input, "kind");
         if kind == "project" {

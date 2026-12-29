@@ -93,6 +93,15 @@ pub struct FileVersion {
     pub created_at: String,
 }
 
+/// État d'un fichier avant sa première modification par l'équipe.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Original {
+    Absent,
+    Saved(String),
+    /// Le fichier existait, mais son contenu n'est pas conservable : binaire, trop gros ou secret.
+    Unsaved,
+}
+
 /// Élément retrouvé dans les mémoires ou les anciennes missions.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Recalled {
@@ -419,29 +428,32 @@ impl Store {
                 found.push((score, Recalled { source, text: clip(text, 1500) }));
             }
         };
+        // Une information propre à un projet ne vaut pas pour un autre.
+        let here = |w: &Option<String>| w.is_none() || w.as_deref() == workspace;
+        let missions: Vec<Mission> = self.missions()?.into_iter().filter(|m| m.id != except_mission && here(&m.workspace)).collect();
         if let Some(id) = agent_id {
             for m in self.team_memories(Some(id))? {
                 consider(trf!("mémoire personnelle, {}", "personal memory, {}", &m.created_at[..10]), &m.content, &m.content);
             }
             if !shared {
-                for t in self.agent_tasks(id, 200)?.iter().filter(|t| t.status == "done" && t.mission_id != except_mission) {
+                for t in self.agent_tasks(id, 200)?.iter().filter(|t| t.status == "done" && missions.iter().any(|m| m.id == t.mission_id)) {
                     consider(trf!("tâche passée « {} »", "past task \"{}\"", t.title), &t.result, &format!("{} {}", t.title, t.result));
                 }
             }
         }
         if shared {
             for m in self.team_memories(None)? {
-                // Une information propre à un projet ne vaut pas pour un autre.
-                if m.workspace.is_none() || m.workspace.as_deref() == workspace {
+                if here(&m.workspace) {
                     consider(trf!("mémoire partagée, par {}, {}", "shared memory, by {}, {}", m.author, &m.created_at[..10]), &m.content, &m.content);
                 }
             }
-            for m in self.missions()?.iter().filter(|m| m.id != except_mission && m.status == "completed") {
+            for m in missions.iter().filter(|m| m.status == "completed") {
                 consider(trf!("mission « {} » du {}", "mission \"{}\" from {}", m.title, &m.created_at[..10]), &m.result, &format!("{} {}", m.objective, m.result));
             }
             let tasks = self.list(
-                &format!("SELECT {TASK} FROM mission_tasks WHERE status = 'done' AND mission_id <> ?1 ORDER BY finished_at DESC LIMIT 400"),
-                [except_mission],
+                &format!("SELECT {TASK} FROM mission_tasks WHERE status = 'done' AND mission_id <> ?1 \
+                     AND mission_id IN (SELECT id FROM missions WHERE workspace IS NULL OR workspace = ?2) ORDER BY finished_at DESC LIMIT 400"),
+                params![except_mission, workspace],
                 task,
             )?;
             for t in tasks {
@@ -517,20 +529,24 @@ impl Store {
 
     // --- Versions de fichiers
 
-    pub(super) fn add_file_version(&self, mission_id: &str, path: &str, author: &str, content: Option<&str>, before: Option<Option<&str>>) -> Result<FileVersion> {
+    /// La première version est précédée de la version 0, sauf si l'original n'a pas pu être conservé.
+    pub(super) fn add_file_version(&self, mission_id: &str, path: &str, author: &str, content: Option<&str>, before: Original) -> Result<FileVersion> {
         let mut db = self.db();
         let tx = db.transaction()?;
         let insert = "INSERT INTO file_versions (mission_id, path, version, author, content, created_at) VALUES (?1,?2,?3,?4,?5,?6)";
         let last: Option<i64> =
             tx.query_row("SELECT MAX(version) FROM file_versions WHERE mission_id = ?1 AND path = ?2", [mission_id, path], |r| r.get(0))?;
         let created_at = now();
-        let version = match last {
-            Some(v) => v + 1,
-            None => {
-                tx.execute(insert, params![mission_id, path, 0, tr!("origine", "original"), before.flatten(), created_at])?;
-                1
-            }
+        let original = match before {
+            Original::Saved(text) => Some(Some(text)),
+            Original::Absent => Some(None),
+            // Une version 0 sans contenu voudrait dire « fichier absent » : la restaurer supprimerait le fichier.
+            Original::Unsaved => None,
         };
+        if let (None, Some(text)) = (last, original) {
+            tx.execute(insert, params![mission_id, path, 0, tr!("origine", "original"), text, created_at])?;
+        }
+        let version = last.unwrap_or(0) + 1;
         tx.execute(insert, params![mission_id, path, version, author, content, created_at])?;
         tx.commit()?;
         Ok(FileVersion { mission_id: mission_id.into(), path: path.into(), version, author: author.into(), exists: content.is_some(), created_at })

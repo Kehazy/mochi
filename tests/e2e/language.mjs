@@ -6,7 +6,21 @@ import { launch } from "./harness.mjs";
 
 const [exe, shots] = process.argv.slice(2);
 let script = [];
-const app = await launch(exe, shots, () => script.shift());
+/** Mission en anglais : deux agents demandent un accord en même temps. */
+const mission = (body) => {
+  const who = /^You are (.+?), /.exec(body.system)?.[1];
+  if (!["Manager", "Developer", "Designer"].includes(who)) return null;
+  const last = JSON.stringify(body.messages.at(-1)), all = JSON.stringify(body.messages);
+  const work = (id, name) => ({ calls: [["share_artifact", { name: name + ".md", kind: id === "T1" ? "design" : "report", content: "Ready." }], ["write_file", { path: name + ".txt", content: "ok" }], ["complete_task", { task: id, status: "done", result: "File written." }]] });
+  if (who === "Manager") {
+    if (last.includes("[Mission assigned by the user]")) return { calls: [["create_tasks", { tasks: [{ key: "a", assignee: "Designer", title: "First file", description: "Write it." }, { key: "b", assignee: "Developer", title: "Second file", description: "Write it." }] }]] };
+    if (all.includes("[Task T1 completed]") && all.includes("[Task T2 completed]")) return { calls: [["finish_mission", { success: true, result: "Both files are ready." }]] };
+  }
+  if (last.includes("[Task T1 assigned by")) return work("T1", "first");
+  if (last.includes("[Task T2 assigned by")) return work("T2", "second");
+  return { text: "Waiting." };
+};
+const app = await launch(exe, shots, (body) => mission(body) ?? script.shift());
 const { tmp, run, until, has, click, key, type, shot, equal, problems } = app;
 const project = path.join(tmp, "project");
 fs.mkdirSync(project);
@@ -15,7 +29,7 @@ fs.mkdirSync(project);
 const french = () => run(`(() => {
   const out = [document.body.innerText];
   for (const e of document.querySelectorAll("*")) for (const a of ["aria-label", "title", "placeholder"]) if (e.getAttribute(a)) out.push(e.getAttribute(a));
-  const re = /[àâçéèêëîïôùûœÀÂÇÉÈÊ«»]|(^|[^\\p{L}])(le|les|des|une|dans|avec|pour|du|aucun|sur|par)(?=$|[^\\p{L}])/iu;
+  const re = /[àâçéèêëîïôùûœÀÂÇÉÈÊ«»]|(^|[^\\p{L}])(le|les|des|une|dans|avec|pour|du|aucun|sur|par|vous|votre|autres?|attente|rapport|maquette)(?=$|[^\\p{L}])/iu;
   return out.join("\\n").split("\\n").filter((l) => re.test(l.replace("Français", "").replace("Langue / Language", ""))).join(" | ");
 })()`);
 const check = async (name) => {
@@ -68,6 +82,25 @@ try {
   await has("Finished.");
   await has("Usage");
   await check("chat");
+
+  await click("Team");
+  await has("Software development");
+  await run(`window.__TAURI_INTERNALS__.invoke("start_mission", { objective: "Create two files", workspace: ${JSON.stringify(project)}, limits: { max_tokens: 500000, max_minutes: 10, max_parallel: 4 } }).then(() => 1)`);
+  const open = `[...document.querySelectorAll("li button")].find(b => b.innerText.startsWith("Create two files"))`;
+  await until("mission dans la liste", `!!${open}`);
+  await run(`${open}.click()`);
+  await until("deux accords demandés", `document.querySelector("[role=alertdialog]") && /1 (more|autre)/.test(document.body.innerText)`);
+  await check("mission-approval");
+  await click("Shared space");
+  await has("first.md");
+  await check("mission-space");
+  await click("Messages");
+  await click("Allow");
+  await until("second accord", `document.querySelectorAll("[role=alertdialog]").length === 1 && !/1 (more|autre)/.test(document.body.innerText)`);
+  await click("Allow");
+  await has("Both files are ready.");
+  await until("mission terminée", `document.querySelector("header p")?.innerText === "Completed"`);
+  await check("mission-result");
 
   await click("Settings");
   await click("General");

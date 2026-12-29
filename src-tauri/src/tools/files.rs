@@ -404,10 +404,20 @@ impl Tool for MoveFile {
         let root = ctx.root()?;
         let (from, to) = Self::paths(ctx, input)?;
         let git = [&from, &to].iter().any(|p| paths::is_git_internal(root, p));
+        // Un secret se reconnaît à son nom : renommé, il pourrait être lu sans confirmation.
+        let secret = [&from, &to].iter().any(|p| paths::is_secret_file(p));
         let text = format!("{} → {}", paths::display(root, &from), paths::display(root, &to));
-        let risk = if git { Risk::Critical } else { Risk::Sensitive };
-        let a = Assessment::ask(risk, tr!("Le fichier changera d'emplacement.", "The file will change location."), Preview::Text { text });
-        Ok(if git { a } else { a.grant("move") })
+        let reason = if git {
+            tr!("Les fichiers internes de Git peuvent exécuter du code.", "Git's internal files can execute code.")
+        } else if secret {
+            tr!("Cet élément contient probablement des secrets. Sous un autre nom, il pourrait être lu sans vous demander.", "This item probably contains secrets. Under another name, it could be read without asking you.")
+        } else {
+            tr!("Le fichier changera d'emplacement.", "The file will change location.")
+        };
+        let critical = git || secret;
+        let risk = if critical { Risk::Critical } else { Risk::Sensitive };
+        let a = Assessment::ask(risk, reason, Preview::Text { text });
+        Ok(if critical { a } else { a.grant("move") })
     }
     async fn run(&self, ctx: &ToolCtx, input: &Value, _: &Assessment) -> Result<ToolOutput, String> {
         let root = ctx.root()?;

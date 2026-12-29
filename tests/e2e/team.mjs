@@ -86,6 +86,9 @@ try {
   console.log("ok  au moins deux agents travaillent en même temps");
 
   await has("demande votre accord");
+  await has("Mémoriser : Les horloges de l'équipe");
+  await click("Autoriser");
+  await has("Un nouveau fichier sera créé.");
   equal(fs.existsSync(path.join(project, "index.html")), false, "aucun fichier avant l'accord");
   await shot("23-accord");
   await click("Autoriser pour la tâche");

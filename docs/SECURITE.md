@@ -12,8 +12,8 @@
 | Risque | Exemples | Standard | Automatique |
 | --- | --- | --- | --- |
 | Sûr | lire, chercher, planifier | sans demande | sans demande |
-| Sensible | écrire, exécuter, lire une API | demande | sans demande |
-| Critique | supprimer, lire un `.env`, toucher à `.git`, POST, changer de dossier | demande | demande |
+| Sensible | écrire, exécuter, lire une API, mémoriser | demande | sans demande |
+| Critique | supprimer, lire ou déplacer un `.env`, toucher à `.git`, POST, changer de dossier | demande | demande |
 
 « Autoriser pour la tâche » vaut pour les écritures dans le dossier, ou pour une commande identique, jusqu'à la fin de la tâche.
 

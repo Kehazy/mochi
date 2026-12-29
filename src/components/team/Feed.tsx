@@ -86,13 +86,13 @@ export function Feed({ s }: { s: MissionState }) {
           return (
             <article key={m.id} className="flex max-w-3xl gap-3.5">
               <span className="w-9 shrink-0 pt-0.5">
-                {a ? <Mochi size={36} color={a.color} avatar={a.avatar} /> : <span className="grid size-9 place-items-center rounded-full bg-raised text-[13px] font-semibold">V</span>}
+                {a ? <Mochi size={36} color={a.color} avatar={a.avatar} /> : <span className="grid size-9 place-items-center rounded-full bg-raised text-[13px] font-semibold">{tr("V", "Y")}</span>}
               </span>
               <div className="min-w-0 flex-1">
                 <header className="mb-1 flex flex-wrap items-center gap-x-2 text-[13.5px]">
                   <span className="font-semibold" style={{ color: a && `color-mix(in oklab, ${a.color} 72%, var(--ink))` }}>{m.sender === "user" ? tr("Vous", "You") : name(m.sender)}</span>
                   <ArrowRight size={13} className="text-muted" aria-label={tr("à", "to")} />
-                  <span>{m.recipient === "user" ? "vous" : name(m.recipient)}</span>
+                  <span>{m.recipient === "user" ? tr("vous", "you") : name(m.recipient)}</span>
                   <span className="text-muted">{[kindText[m.kind], m.task_id].filter(Boolean).join(", ")}</span>
                   <time className="ml-auto text-xs tabular-nums text-muted">{new Date(m.created_at).toLocaleTimeString(locale())}</time>
                 </header>

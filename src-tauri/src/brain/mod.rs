@@ -7,8 +7,10 @@ use crate::{
     config::Settings,
     memory::{Compaction, MessageRow, Store},
     providers::{Block, Message, Role, ToolSpec},
+    tools::truncate_middle,
 };
-use std::{collections::HashSet, fmt::Write as _};
+use regex::Regex;
+use std::{collections::HashSet, fmt::Write as _, sync::LazyLock};
 
 pub fn system_prompt() -> &'static str {
     tr!(include_str!("../../../config/system-prompt.md"), include_str!("../../../config/system-prompt.en.md"))
@@ -37,10 +39,15 @@ pub fn context(store: &Store, settings: &Settings, workspace: Option<&str>, hist
         }
     }
     let last = history.iter().rev().flat_map(|m| m.blocks.iter()).find_map(|b| match b {
-        Block::Context { text } if text.starts_with("[Contexte fourni") || text.starts_with("[Context provided") => Some(text.as_str()),
+        Block::Context { text } if is_app_context(text) => Some(text.as_str()),
         _ => None,
     });
     Ok((last != Some(c.as_str())).then_some(c))
+}
+
+/// Contexte écrit par `context`, ou présentation de la mission à un agent d'équipe.
+fn is_app_context(text: &str) -> bool {
+    text.starts_with("[Contexte fourni") || text.starts_with("[Context provided")
 }
 
 const KEEP: usize = 300;
@@ -73,21 +80,53 @@ fn elide_block(b: &Block) -> Block {
     }
 }
 
+/// Longueur maximale, en caractères, d'une demande ou d'une tâche rappelée.
+const REMIND_REQUEST: usize = 3000;
+/// Longueur maximale du contexte et du message de l'utilisateur rappelés.
+const REMIND_CONTEXT: usize = 1500;
+
+/// Ce qu'il faut garder des messages omis : contexte, demandes de l'utilisateur, tâche confiée à un agent d'équipe.
+/// Ne dépend que de ces messages, pour que l'en-tête reste identique d'un envoi à l'autre.
+fn reminder(dropped: &[MessageRow]) -> String {
+    // Textes écrits par `team::mission`, qui en réunit parfois plusieurs dans un même bloc.
+    static TASK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:Tâche|Task) T\d+ (?:confiée par|assigned by) ").unwrap());
+    static SAID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(?:Message de l'utilisateur|Message from the user)\]").unwrap());
+
+    let (mut asked, mut contexts) = (vec![], vec![]);
+    for b in dropped.iter().filter(|r| r.role == Role::User).flat_map(|r| r.blocks.iter()) {
+        match b {
+            Block::Text { text } => asked.push(text.as_str()),
+            Block::Context { text } => contexts.push(text.as_str()),
+            _ => {}
+        }
+    }
+    let latest = |mark: &Regex| contexts.iter().rev().find_map(|t| mark.find_iter(t).last().map(|m| &t[m.start()..]));
+
+    let mut out = String::from(tr!("[Le début de la conversation a été omis, faute de place. Voici ce qu'il faut en garder.]", "[The beginning of the conversation was omitted for lack of space. Here is what to keep from it.]"));
+    if let Some(t) = contexts.iter().rev().find(|t| is_app_context(t)) {
+        let _ = write!(out, "\n\n{}", truncate_middle(t, REMIND_CONTEXT));
+    }
+    if let Some((last, before)) = asked.split_last() {
+        if let Some(first) = before.first() {
+            let _ = tr_write!(out, "\n\n[Première demande de l'utilisateur]\n{}", "\n\n[The user's first request]\n{}", elide(first));
+        }
+        let _ = tr_write!(out, "\n\n[Dernière demande omise : c'est celle à traiter, sauf si une autre suit]\n{}", "\n\n[Last omitted request: this is the one to handle, unless another follows]\n{}", truncate_middle(last, REMIND_REQUEST));
+    }
+    if let Some(t) = latest(&TASK) {
+        let _ = tr_write!(out, "\n\n[Dernière tâche reçue, son état est donné par team_status]\n{}", "\n\n[Last task received, team_status gives its state]\n{}", truncate_middle(t, REMIND_REQUEST));
+    }
+    if let Some(t) = latest(&SAID) {
+        let _ = write!(out, "\n\n{}", truncate_middle(t, REMIND_CONTEXT));
+    }
+    out
+}
+
 /// Construit les messages envoyés. Le résultat ne dépend que de l'historique et de `c`.
 pub fn prepare(rows: &[MessageRow], c: Compaction) -> Vec<Message> {
     let mut out: Vec<Message> = vec![];
-    if c.drop_upto > 0 && rows.iter().any(|r| r.seq < c.drop_upto) {
-        let first = rows
-            .iter()
-            .flat_map(|r| r.blocks.iter())
-            .find_map(|b| if let Block::Text { text } = b { Some(elide(text)) } else { None })
-            .unwrap_or_default();
-        out.push(Message {
-            role: Role::User,
-            blocks: vec![Block::Context {
-                text: trf!("[Le début de la conversation a été omis, faute de place. Première demande de l'utilisateur : {first}]", "[The beginning of the conversation was omitted for lack of space. The user's first request: {first}]"),
-            }],
-        });
+    let dropped = &rows[..rows.partition_point(|r| r.seq < c.drop_upto)];
+    if !dropped.is_empty() {
+        out.push(Message { role: Role::User, blocks: vec![Block::Context { text: reminder(dropped) }] });
     }
     for row in rows.iter().filter(|r| r.seq >= c.drop_upto) {
         let blocks: Vec<Block> = row
@@ -245,6 +284,50 @@ mod tests {
         assert!(open.is_empty());
         // Les repères ne bougent plus tant que la place suffit.
         assert!(compact(&rows, c, 20_000, false).is_none());
+    }
+
+    fn context(text: &str) -> Block {
+        Block::Context { text: text.into() }
+    }
+
+    #[test]
+    fn garde_la_demande_en_cours() {
+        let ask = |text: &str| Block::Text { text: text.into() };
+        let mut rows = vec![row(1, Role::User, vec![context("[Contexte fourni par l'application]\nDossier de travail : C:\\projet\n"), ask("première demande")])];
+        rows.extend(turn(2, 10));
+        rows.push(row(4, Role::User, vec![ask("demande en cours")]));
+        rows.extend(turn(5, 10));
+        rows.extend(turn(7, 10));
+        let c = Compaction { drop_upto: 7, ..Default::default() };
+        let out = prepare(&rows, c);
+        assert_eq!(out.len(), 3);
+        let head = out[0].joined_text();
+        for kept in ["C:\\projet", "première demande", "demande en cours"] {
+            assert!(head.contains(kept), "{kept} : {head}");
+        }
+        // L'en-tête ne change pas quand la conversation avance.
+        rows.extend(turn(9, 10));
+        assert_eq!(prepare(&rows, c)[0], out[0]);
+    }
+
+    #[test]
+    fn garde_la_tache_d_un_agent_d_equipe() {
+        let mut rows = vec![
+            row(1, Role::User, vec![
+                context("[Contexte fourni par l'application]\nObjectif de la mission : livrer la calculatrice\n"),
+                context("[Message de Tester]\nBonjour\n\n[Tâche T2 confiée par Manager] Corriger calc.js\n\nRemplacer - par +"),
+            ]),
+            row(2, Role::Assistant, vec![Block::Text { text: "texte de l'agent".into() }]),
+            row(3, Role::User, vec![context("[Message de l'utilisateur]\nGarde les commentaires")]),
+        ];
+        rows.extend(turn(4, 10));
+        rows.extend(turn(6, 10));
+        let head = prepare(&rows, Compaction { drop_upto: 6, ..Default::default() })[0].joined_text();
+        for kept in ["livrer la calculatrice", "[Tâche T2 confiée par Manager]", "Remplacer - par +", "Garde les commentaires"] {
+            assert!(head.contains(kept), "{kept} : {head}");
+        }
+        // Le texte de l'agent n'est pas une demande de l'utilisateur.
+        assert!(!head.contains("texte de l'agent"));
     }
 
     #[test]

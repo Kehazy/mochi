@@ -213,7 +213,8 @@ pub fn available(settings: &Settings, team: Option<&TeamTools>) -> Vec<(&'static
         .into_iter()
         // Le plan, le dossier et la mémoire d'une mission sont gérés par l'équipe.
         .filter(|(p, t)| !matches!(*p, "core" | "memory") && team.allowed.iter().any(|a| a == t.spec().name))
-        .chain(team.tools.iter().map(|t| ("team", t.clone())))
+        // Mémoriser suit les confirmations de l'agent, comme le plugin Mémoire ; le reste n'agit que dans la mission.
+        .chain(team.tools.iter().map(|t| (if t.spec().name == "team_remember" { "memory" } else { "team" }, t.clone())))
         .collect()
 }
 

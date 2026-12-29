@@ -235,7 +235,7 @@ function MemoryTab() {
   const act = (p: Promise<unknown>) => p.catch(fail).finally(load);
   return (
     <>
-      <Row title={tr("Mémoire à long terme", "Long-term memory")} hint={tr("Quand elle est active, vos souvenirs sont joints aux nouvelles demandes et l'agent peut en ajouter.", "When it is on, your memories are attached to new requests and the agent can add more.")}>
+      <Row title={tr("Mémoire à long terme", "Long-term memory")} hint={tr("Quand elle est active, vos souvenirs sont joints aux nouvelles demandes et l'agent peut en proposer d'autres.", "When it is on, your memories are attached to new requests and the agent can suggest more.")}>
         <Switch checked={boot!.settings.memory_enabled} label={tr("Mémoire à long terme", "Long-term memory")} onChange={(memory_enabled) => void saveSettings({ memory_enabled })} />
       </Row>
       <form

@@ -4,6 +4,7 @@
 use super::{
     files::{AgentFiles, SharedFiles},
     session_id,
+    store::Original,
     tools::{team_tools, Seat},
     MemberStatus, Mission, Profile, Task,
 };
@@ -270,6 +271,8 @@ impl Team {
         }
         let live = self.live.lock().unwrap().get(mission_id).cloned().ok_or_else(|| AppError::msg(tr!("Cette mission est terminée.", "This mission is over.")))?;
         let member = live.members.iter().find(|m| m.profile.id == agent_id).ok_or_else(|| AppError::msg(tr!("Agent absent de la mission.", "Agent not in the mission.")))?;
+        // Une adresse donnée par l'utilisateur se lit sans confirmation, comme dans la conversation simple.
+        live.known_urls.lock().unwrap().extend(urls_in(text));
         let mut st = live.lock();
         st.stalls = 0;
         live.post(&mut st, "user", agent_id, "message", text, None);
@@ -296,7 +299,7 @@ impl Team {
             None if target.exists() => trash::delete(&target).map_err(|e| AppError::msg(e.to_string()))?,
             None => {}
         }
-        self.store().add_file_version(mission_id, path, tr!("utilisateur", "user"), content.as_deref(), None)
+        self.store().add_file_version(mission_id, path, tr!("utilisateur", "user"), content.as_deref(), Original::Unsaved)
     }
 }
 
@@ -555,6 +558,10 @@ impl Live {
             let who = &self.by_name(&t.assignee)?.profile;
             if who.id == me.id {
                 return Err(tr!("Ne te confie pas une tâche : fais-la directement.", "Do not assign a task to yourself: do it directly.").into());
+            }
+            // Le Manager n'a pas `complete_task` : une tâche à son nom bloquerait la fin de la mission.
+            if who.manager {
+                return Err(tr!("Le Manager ne peut pas recevoir de tâche. Écris-lui avec team_send.", "The Manager cannot be given a task. Write to it with team_send.").into());
             }
             let mut deps = vec![];
             for d in &t.depends_on {

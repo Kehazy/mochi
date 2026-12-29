@@ -115,12 +115,12 @@ pub fn check_workspace(raw: &str) -> Result<PathBuf, String> {
     if !real.is_dir() {
         return Err(trf!("Ce n'est pas un dossier : {raw}", "Not a folder: {raw}"));
     }
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).map(|h| dunce::canonicalize(&h).unwrap_or(h));
     let protected = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"]
         .iter()
         .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
         .any(|p| strip_prefix_ci(&real, &p).is_some());
-    if real.parent().is_none() || protected || home.is_some_and(|h| h == real) {
+    if real.parent().is_none() || protected || home.is_some_and(|h| strip_prefix_ci(&h, &real).is_some()) {
         return Err(tr!("Ce dossier est trop large ou réservé au système. Choisissez un dossier de projet.", "This folder is too broad or reserved for the system. Choose a project folder.").into());
     }
     Ok(real)
@@ -174,6 +174,17 @@ mod tests {
         for s in [".env.example", "main.rs", "keyboard.ts"] {
             assert!(!is_secret_file(Path::new(s)), "{s}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn refuse_le_dossier_personnel_et_ses_parents() {
+        let home = PathBuf::from(std::env::var_os("USERPROFILE").unwrap());
+        assert!(check_workspace(&home.to_string_lossy()).is_err());
+        assert!(check_workspace(&home.parent().unwrap().to_string_lossy()).is_err());
+        let project = temp();
+        assert!(check_workspace(&project.to_string_lossy()).is_ok());
+        std::fs::remove_dir_all(project).unwrap();
     }
 
     #[test]

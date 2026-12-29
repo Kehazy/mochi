@@ -9,7 +9,7 @@ import { Markdown } from "../Markdown";
 import { Button, Select, when } from "../ui";
 import { tr } from "../../services/i18n";
 
-const kinds = { report: "rapport", note: "note", code: "code", design: "maquette" };
+const kinds = { report: tr("rapport", "report"), note: "note", code: "code", design: tr("maquette", "design") };
 type Selection = { type: "doc" | "file"; name: string };
 
 export function Workspace({ s }: { s: MissionState }) {
@@ -58,7 +58,7 @@ export function Workspace({ s }: { s: MissionState }) {
               <FileText size={15} className="shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate" title={a.name}>{a.name}</span>
-                <span className="block truncate text-xs text-muted">{kinds[a.kind]} de {a.author}</span>
+                <span className="block truncate text-xs text-muted">{kinds[a.kind]} {tr("de", "by")} {a.author}</span>
               </span>
             </button>
           ))}
@@ -114,6 +114,9 @@ export function Workspace({ s }: { s: MissionState }) {
             )}
           </header>
           <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+            {history.length > 0 && history[0].version > 0 && (
+              <p className="mb-4 text-[13px] text-warn">{tr("L'original n'a pas été conservé : fichier binaire, secret ou de plus de 1 Mo.", "The original was not kept: binary, secret or larger than 1 MB.")}</p>
+            )}
             {content === null ? (
               <p className="text-muted">{tr("Dans cette version, le fichier n'existe pas.", "In this version, the file does not exist.")}</p>
             ) : doc && doc.kind !== "code" ? (

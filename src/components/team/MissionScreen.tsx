@@ -47,7 +47,7 @@ function Panel({ s, agents }: { s: MissionState; agents: Map<string, Profile> })
         <div>
           <div className="flex justify-between gap-3">
             <span className="text-muted">{tr("Jetons", "Tokens")}</span>
-            <span className="tabular-nums">{compact(used)} sur {compact(mission.limits.max_tokens)}</span>
+            <span className="tabular-nums">{compact(used)} {tr("sur", "of")} {compact(mission.limits.max_tokens)}</span>
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line">
             <div className={`h-full origin-left rounded-full transition-transform ${part > 0.85 ? "bg-warn" : "bg-muted"}`} style={{ transform: `scaleX(${part})` }} />
@@ -191,8 +191,8 @@ export function MissionScreen({ s }: { s: MissionState }) {
                   from={
                     <p className="mb-3 flex items-center gap-2.5 text-[13.5px]">
                       {asker && <Mochi size={26} color={asker.color} avatar={asker.avatar} mood="waiting" />}
-                      <span><span className="font-semibold">{asker?.name}</span> demande votre accord</span>
-                      {s.approvals.length > 1 && <span className="ml-auto text-muted">{s.approvals.length - 1} autre{s.approvals.length > 2 ? "s" : ""} en attente</span>}
+                      <span><span className="font-semibold">{asker?.name}</span> {tr("demande votre accord", "asks for your approval")}</span>
+                      {s.approvals.length > 1 && <span className="ml-auto text-muted">{tr(`${s.approvals.length - 1} autre${s.approvals.length > 2 ? "s" : ""} en attente`, `${s.approvals.length - 1} more waiting`)}</span>}
                     </p>
                   }
                 />
