@@ -3,7 +3,11 @@
 mod common;
 
 use common::*;
-use mochi_lib::{events::AgentEvent, providers::{Block, Picture, Role}};
+use mochi_lib::{
+    events::AgentEvent,
+    providers::{Block, Picture, Role},
+    security::secrets::SecretStore,
+};
 use serde_json::{json, Value};
 
 fn data(events: &[Value]) -> Reply {
@@ -58,6 +62,62 @@ async fn une_image_dans_chaque_protocole() {
 
     let q = with_image("ollama", Reply::ok("{\"message\":{\"content\":\"Vu\"},\"done\":true}\n")).await;
     assert_eq!(q["messages"].as_array().unwrap().last().unwrap()["images"], json!([pixel().data]));
+}
+
+/// Répond à la liste des modèles comme les fournisseurs compatibles OpenAI, sauf à une mauvaise clé.
+fn models_only() -> Handler {
+    std::sync::Arc::new(|r: &Request| {
+        if r.headers.contains("refusee") {
+            return Reply::error(401, "Incorrect API key");
+        }
+        Reply::ok(json!({"data": [{"id": "gpt-5.2"}, {"id": "gpt-5.10"}, {"id": "gpt-5.10-mini"}]}).to_string())
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mochi_s_adapte_a_la_cle_collee() {
+    let api = serve_with(models_only()).await;
+    let r = rig(vec![], |s| {
+        s.models.clear();
+        s.base_urls.insert("openai".into(), api.url.clone());
+    })
+    .await;
+    for p in ["anthropic", "openai", "xai", "openrouter", "groq"] {
+        r.secrets.delete(&format!("provider:{p}")).unwrap();
+    }
+    let now = || {
+        let s = r.store.settings().unwrap();
+        (s.provider.clone(), s.model())
+    };
+    // Sans aucune clé, rien ne bouge.
+    r.agent.adapt_to_keys(None).await.unwrap();
+    assert_eq!(now().0, "anthropic");
+    // Une clé inconnue ou refusée n'est ni gardée ni utilisée.
+    assert!(r.agent.add_key("AIzaSy-autre").await.unwrap_err().to_string().contains("Clé non reconnue"));
+    assert!(r.agent.add_key("sk-refusee-123456789").await.unwrap_err().to_string().contains("Clé API refusée"));
+    assert!(r.secrets.get("provider:openai").unwrap().is_none() && now().0 == "anthropic");
+    // Une clé OpenAI suffit : ni clé Anthropic, ni choix à faire.
+    r.agent.add_key(" sk-proj-bonne-123456 ").await.unwrap();
+    assert_eq!(now(), ("openai".into(), "gpt-5.10".into()));
+    assert_eq!(r.secrets.get("provider:openai").unwrap().as_deref(), Some("sk-proj-bonne-123456"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn une_cle_deja_enregistree_suffit() {
+    let api = serve_with(models_only()).await;
+    let r = rig(vec![], |s| {
+        s.models.clear();
+        s.base_urls.insert("openai".into(), api.url.clone());
+    })
+    .await;
+    let provider = || r.store.settings().unwrap().provider;
+    // Le fournisseur choisi a sa clé : il ne change pas, même si d'autres clés existent.
+    r.agent.adapt_to_keys(None).await.unwrap();
+    assert_eq!(provider(), "anthropic");
+    // Sa clé disparaît : MOCHI passe à une autre au lieu de se bloquer.
+    r.secrets.delete("provider:anthropic").unwrap();
+    r.agent.adapt_to_keys(None).await.unwrap();
+    assert_eq!((provider(), r.store.settings().unwrap().model()), ("openai".into(), "gpt-5.10".into()));
 }
 
 /// Une capture renvoyée par un outil, relue au tour suivant.
@@ -166,6 +226,38 @@ async fn xai() {
 #[tokio::test(flavor = "multi_thread")]
 async fn openrouter() {
     chat_completions("openrouter").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn groq() {
+    chat_completions("groq").await;
+}
+
+/// Les erreurs propres à Groq, telles qu'il les écrit.
+#[tokio::test(flavor = "multi_thread")]
+async fn particularites_de_groq() {
+    let end = |text: &str| data(&[json!({"choices": [{"delta": {"content": text}, "finish_reason": "stop"}]})]);
+    let mut r = rig(vec![Reply::error(400, "Failed to call a function. Please adjust your prompt."), end("Bon"), Reply::error(400, "messages[1].content must be a string"), end("Sans image")], |s| s.provider = "groq".into()).await;
+    assert_eq!(r.go("Bonjour", allow).await.run.status, "completed", "un appel mal écrit se retente");
+    r.agent.start_with(&r.conv, "Décris", vec![pixel()]).unwrap();
+    assert_eq!(r.wait(allow).await.run.status, "completed", "un modèle sans vision répond quand même");
+    assert!(r.sent(2).to_string().contains("base64") && !r.sent(3).to_string().contains("base64"));
+
+    let api = serve_with(std::sync::Arc::new(|_: &Request| {
+        let ids = ["whisper-large-v3", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "openai/gpt-oss-safeguard-20b", "canopylabs/orpheus-v1-english", "qwen/qwen3.8-27b"];
+        Reply::ok(json!({"data": ids.map(|id| json!({"id": id}))}).to_string())
+    }))
+    .await;
+    let r = rig(vec![], |s| {
+        s.base_urls.insert("groq".into(), api.url.clone());
+        s.models.remove("groq");
+    })
+    .await;
+    r.agent.add_key("gsk_cleDeTest1234567890").await.unwrap();
+    let s = r.store.settings().unwrap();
+    assert_eq!((s.provider.as_str(), s.model().as_str(), s.context_budget()), ("groq", "openai/gpt-oss-120b", 120_000));
+    let models: Vec<_> = r.agent.provider(&s, "groq").unwrap().list_models().await.unwrap().into_iter().map(|m| m.id).collect();
+    assert_eq!(models, ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

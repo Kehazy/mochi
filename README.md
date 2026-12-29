@@ -66,7 +66,7 @@ Télécharger `MOCHI_0.2.1_x64-setup.exe` depuis la page [Releases](https://gith
 
 ## Démarrer
 
-1. Dans **Paramètres > Modèles IA**, choisir un fournisseur, coller sa clé, tester la connexion et choisir un modèle.
+1. Coller une clé Anthropic, OpenAI, xAI, OpenRouter ou Groq : MOCHI la reconnaît et charge ses modèles. Pour Ollama, sans clé, ouvrir **Paramètres > Modèles IA**.
 2. Choisir un dossier de travail sous la zone de saisie.
 3. Décrire le résultat voulu. Taper `/` affiche des raccourcis. Une image peut être collée, glissée ou choisie, si le modèle sait les lire.
 
@@ -74,7 +74,7 @@ Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. **L
 
 **Langues :** français et anglais. MOCHI suit la langue de Windows ; le choix se change dans **Paramètres > Général**.
 
-**Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
+**Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, Groq, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
 
 **Contrôle de l'écran :** à activer dans **Paramètres > Plugins**. MOCHI regarde une fenêtre, y clique et y tape à votre place, avec votre accord pour chaque application et pour chaque texte. **Ctrl+Alt+S** arrête tout. Il faut un modèle qui lit les images.
 
@@ -103,6 +103,7 @@ Test de bout en bout, dans la vraie fenêtre et avec un faux fournisseur local :
 npx tauri build --debug --no-bundle --config tests/e2e/tauri.e2e.json
 node tests/e2e/run.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/team.mjs src-tauri/target/debug/mochi.exe captures
+node tests/e2e/keys.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/screen.mjs src-tauri/target/debug/mochi.exe captures     # prend la souris une minute
 node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun texte français en anglais
 ```

@@ -197,7 +197,7 @@ export function Composer({ text, setText }: { text: string; setText: (t: string)
               <X size={13} />
             </button>
           )}
-          <ModelPicker provider={boot!.settings.provider} up className="ml-auto max-w-56" />
+          <ModelPicker provider={boot!.settings.provider} all up className="ml-auto max-w-56" />
           {running ? (
             <button
               type="button"

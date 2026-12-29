@@ -68,7 +68,7 @@ impl SecretStore for MemorySecrets {
 static KEY_SHAPES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?x)
-        \b(?: sk-[A-Za-z0-9_\-]{16,} | xai-[A-Za-z0-9_\-]{16,} | gh[pousr]_[A-Za-z0-9]{20,}
+        \b(?: sk-[A-Za-z0-9_\-]{16,} | xai-[A-Za-z0-9_\-]{16,} | gsk_[A-Za-z0-9]{16,} | gh[pousr]_[A-Za-z0-9]{20,}
             | github_pat_[A-Za-z0-9_]{20,} | AKIA[0-9A-Z]{16} | tvly-[A-Za-z0-9_\-]{10,} )
         | -----BEGIN[ A-Z]*PRIVATE\ KEY-----[\s\S]*?-----END[ A-Z]*PRIVATE\ KEY-----",
     )

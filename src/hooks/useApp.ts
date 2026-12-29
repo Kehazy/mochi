@@ -37,6 +37,7 @@ interface AppState {
   remove: (id: string) => Promise<void>;
   saveSettings: (patch: Partial<Settings>) => Promise<boolean>;
   setSecret: (name: string, value: string) => Promise<boolean>;
+  addKey: (value: string) => Promise<boolean>;
 }
 
 /** Évènements reçus pendant le chargement d'une conversation, rejoués ensuite. */
@@ -237,5 +238,9 @@ export const useApp = create<AppState>((set, get) => {
       });
     },
     setSecret: (name, value) => attempt(async () => applyBoot(await api.setSecret(name, value))),
+    addKey: (value) => {
+      get().clearError();
+      return attempt(async () => applyBoot(await api.addKey(value)));
+    },
   };
 });

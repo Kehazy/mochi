@@ -112,6 +112,7 @@ pub fn run() {
             commands::bootstrap,
             commands::save_settings,
             commands::set_secret,
+            commands::add_key,
             commands::test_mcp,
             commands::list_models,
             commands::list_conversations,

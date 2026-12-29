@@ -1,4 +1,4 @@
-//! Protocole Chat Completions, utilisé par xAI et OpenRouter.
+//! Protocole Chat Completions, utilisé par xAI, OpenRouter et Groq.
 
 use super::*;
 use std::collections::BTreeMap;
@@ -190,6 +190,11 @@ impl Provider for ChatCompletions {
             check(get("/key").await.map_err(network)?).await?;
         }
         let mut models = models_from(get("/models").await.map_err(network)?, "name").await?;
+        if self.id == "groq" {
+            // Audio, filtres de contenu et systèmes sans outils personnalisés.
+            const OTHER: [&str; 5] = ["whisper", "orpheus", "guard", "tts", "compound"];
+            models.retain(|m| !OTHER.iter().any(|o| m.id.contains(o)));
+        }
         models.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(models)
     }

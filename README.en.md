@@ -60,7 +60,7 @@ Download `MOCHI_0.2.1_x64-setup.exe` from the [Releases](https://github.com/Keha
 
 ## Getting started
 
-1. In **Settings > AI models**, choose a provider, paste its key, test the connection and choose a model.
+1. Paste an Anthropic, OpenAI, xAI, OpenRouter or Groq key: MOCHI recognizes it and loads its models. For Ollama, which needs no key, open **Settings > AI models**.
 2. Choose a working folder below the input box.
 3. Describe the result you want. Type `/` for shortcuts. An image can be pasted, dropped or chosen, if the model can read them.
 
@@ -68,7 +68,7 @@ For a team mission, open **Team** and choose a shared folder. **Limits** caps th
 
 **Languages:** English and French. MOCHI follows the Windows language; you can change it in **Settings > General**.
 
-**Providers:** Anthropic, OpenAI, xAI, OpenRouter, and Ollama locally, without a key, with a model that supports tools.
+**Providers:** Anthropic, OpenAI, xAI, OpenRouter, Groq, and Ollama locally, without a key, with a model that supports tools.
 
 **Screen control:** turn it on in **Settings > Plugins**. MOCHI looks at a window, clicks and types in it for you, with your approval for each application and each text. **Ctrl+Alt+S** stops everything. It needs a model that reads images.
 

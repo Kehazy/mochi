@@ -96,6 +96,7 @@ fn snapshot(state: &AppState) -> Result<Bootstrap> {
 
 #[tauri::command]
 pub async fn bootstrap(state: App<'_>) -> Result<Bootstrap> {
+    state.agent.adapt_to_keys(None).await?;
     snapshot(&state)
 }
 
@@ -133,6 +134,16 @@ pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<B
         state.agent.mcp.close(id);
     }
     let value = value.trim();
+    let provider = name.strip_prefix("provider:");
+    if let (Some(p), Some(real)) = (provider, crate::providers::choice::provider_of(value)) {
+        // Une adresse personnalisée peut avoir ses propres clés.
+        let custom = state.store.settings()?.base_urls.get(p).is_some_and(|u| !u.trim().is_empty());
+        if p != real && !custom {
+            let name = |id: &str| config::providers().into_iter().find(|p| p.id == id).map(|p| p.name).unwrap_or_default();
+            return Err(AppError::msg(trf!("Cette clé vient de {}, pas de {}.", "This key is from {}, not {}.", name(real), name(p))));
+        }
+    }
+    let new = provider.filter(|_| !value.is_empty() && !state.secrets.get(&name).ok().flatten().is_some_and(|k| !k.is_empty()));
     if value.is_empty() {
         state.secrets.delete(&name).map_err(AppError::Msg)?;
     } else if value.chars().any(|c| c.is_control() || c.is_whitespace()) {
@@ -140,6 +151,19 @@ pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<B
     } else {
         state.secrets.set(&name, value).map_err(AppError::Msg)?;
     }
+    if provider.is_some() {
+        state.agent.adapt_to_keys(new).await?;
+    }
+    snapshot(&state)
+}
+
+/// Clé collée sans préciser le fournisseur.
+#[tauri::command]
+pub async fn add_key(state: App<'_>, value: String) -> Result<Bootstrap> {
+    if value.trim().chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(AppError::msg(tr!("La clé contient des espaces ou des caractères invalides.", "The key contains spaces or invalid characters.")));
+    }
+    state.agent.add_key(&value).await?;
     snapshot(&state)
 }
 

@@ -198,7 +198,7 @@ pub async fn rig(replies: Vec<Reply>, tweak: impl FnOnce(&mut Settings)) -> Rig 
     let dir = dunce::canonicalize(dir).unwrap();
     let store = Arc::new(Store::in_memory().unwrap());
     let mut settings = Settings::default();
-    for p in ["anthropic", "openai", "xai", "openrouter", "ollama"] {
+    for p in ["anthropic", "openai", "xai", "openrouter", "groq", "ollama"] {
         settings.base_urls.insert(p.into(), mock.url.clone());
         settings.models.insert(p.into(), "modele-test".into());
     }
@@ -207,7 +207,7 @@ pub async fn rig(replies: Vec<Reply>, tweak: impl FnOnce(&mut Settings)) -> Rig 
     settings.validate().unwrap();
     store.save_settings(&settings).unwrap();
     let secrets = Arc::new(MemorySecrets::default());
-    for p in ["anthropic", "openai", "xai", "openrouter"] {
+    for p in ["anthropic", "openai", "xai", "openrouter", "groq"] {
         secrets.set(&format!("provider:{p}"), "cle-de-test-123456").unwrap();
     }
     let approvals = Arc::new(Approvals::default());

@@ -92,6 +92,55 @@ impl Agent {
         providers::build(settings, id, key, self.http.clone())
     }
 
+    fn has_key(&self, provider: &str) -> bool {
+        self.exec.secrets.get(&format!("provider:{provider}")).ok().flatten().is_some_and(|k| !k.trim().is_empty())
+    }
+
+    /// Règle MOCHI sur une clé que l'utilisateur possède : `wanted`, sinon la première trouvée si le fournisseur
+    /// actuel n'en a pas. Choisit aussi un modèle s'il en manque un. Les réglages qui marchent ne changent pas.
+    pub async fn adapt_to_keys(&self, wanted: Option<&str>) -> Result<()> {
+        let mut s = self.exec.store.settings()?;
+        let all = crate::config::providers();
+        let usable = |id: &str| all.iter().any(|p| p.id == id && !p.needs_key) || self.has_key(id);
+        let target = match wanted.filter(|w| self.has_key(w)) {
+            Some(w) => w.to_string(),
+            None if usable(&s.provider) => s.provider.clone(),
+            None => match all.iter().find(|p| self.has_key(&p.id)) {
+                Some(p) => p.id.clone(),
+                None => return Ok(()),
+            },
+        };
+        let mut changed = target != s.provider;
+        s.provider = target;
+        if s.model().is_empty() {
+            let provider = self.provider(&s, &s.provider).map_err(|e| AppError::msg(e.to_string()))?;
+            // Hors ligne, le fournisseur est quand même choisi : le modèle se choisira plus tard.
+            let models = tokio::time::timeout(Duration::from_secs(10), provider.list_models()).await.ok().and_then(|r| r.ok()).unwrap_or_default();
+            if let Some(m) = providers::choice::first_model(&s.provider, &models) {
+                s.models.insert(s.provider.clone(), m);
+                changed = true;
+            }
+        }
+        if changed {
+            self.exec.store.save_settings(&s)?;
+        }
+        Ok(())
+    }
+
+    /// Ajoute une clé de n'importe quel fournisseur pris en charge, et s'en sert. Une clé refusée n'est pas gardée.
+    pub async fn add_key(&self, key: &str) -> Result<()> {
+        let id = providers::choice::provider_of(key).ok_or_else(|| {
+            AppError::msg(tr!("Clé non reconnue. MOCHI accepte les clés Anthropic (sk-ant-…), OpenAI (sk-…), xAI (xai-…), OpenRouter (sk-or-…) et Groq (gsk_…).", "Key not recognized. MOCHI accepts keys from Anthropic (sk-ant-…), OpenAI (sk-…), xAI (xai-…), OpenRouter (sk-or-…) and Groq (gsk_…)."))
+        })?;
+        let name = format!("provider:{id}");
+        let provider = providers::build(&self.exec.store.settings()?, id, Some(key.trim().into()), self.http.clone()).map_err(|e| AppError::msg(e.to_string()))?;
+        if let Err(e @ ProviderError::Auth(_)) = provider.list_models().await {
+            return Err(AppError::msg(redact(&e.to_string(), &[key.trim().to_string()])));
+        }
+        self.exec.secrets.set(&name, key.trim()).map_err(AppError::Msg)?;
+        self.adapt_to_keys(Some(id)).await
+    }
+
     /// Enregistre le message et lance la tâche en arrière-plan.
     pub fn start(self: &Arc<Self>, conversation_id: &str, text: &str) -> Result<RunRow> {
         self.start_with(conversation_id, text, vec![])

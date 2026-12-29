@@ -1,5 +1,6 @@
 import { Check, ExternalLink, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { AddKey } from "../components/AddKey";
 import { ModelPicker } from "../components/ModelPicker";
 import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui";
 import { useApp, type SettingsTab } from "../hooks/useApp";
@@ -105,6 +106,10 @@ function Models() {
   return (
     <>
       <p className="mb-5 max-w-prose text-muted">{tr("Les clés sont gardées dans le Gestionnaire d'identification Windows. Elles ne sont ni affichées ni transmises au modèle.", "Keys are kept in Windows Credential Manager. They are never displayed or sent to the model.")}</p>
+      <section className="mb-6 rounded-2xl border border-line bg-panel p-5">
+        <h3 className="mb-3 text-base font-semibold">{tr("Ajouter une clé", "Add a key")}</h3>
+        <AddKey />
+      </section>
       <div className="space-y-4">{boot!.providers.map((p) => <Provider key={p.id} info={p} />)}</div>
       <div className="mt-6">
         <Row title={tr("Effort de réflexion", "Reasoning effort")} hint={tr("Plus d'effort : meilleurs résultats sur les tâches difficiles, mais plus lent et plus cher. Appliqué par Anthropic, OpenAI et OpenRouter, si le modèle le permet.", "More effort gives better results on hard tasks, but is slower and more expensive. Applied by Anthropic, OpenAI and OpenRouter when the model supports it.")}>

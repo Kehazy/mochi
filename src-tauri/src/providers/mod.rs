@@ -3,6 +3,7 @@
 
 pub mod anthropic;
 pub mod chat_completions;
+pub mod choice;
 pub mod ollama;
 pub mod openai;
 pub mod sse;
@@ -186,7 +187,8 @@ impl ProviderError {
     pub fn refuses_images(&self) -> bool {
         let Self::Api { status: 400 | 404 | 415 | 422, message } = self else { return false };
         let low = message.to_lowercase();
-        ["image", "vision", "multimodal"].iter().any(|w| low.contains(w))
+        // Groq : « messages[1].content must be a string » pour un modèle sans vision.
+        ["image", "vision", "multimodal", "content must be a string"].iter().any(|w| low.contains(w))
     }
 
     pub fn is_transient(&self) -> bool {
@@ -307,6 +309,8 @@ pub(crate) fn classify(status: u16, message: String, retry_after: Option<Duratio
         401 | 403 => ProviderError::Auth(message),
         // xAI répond 400 pour une clé invalide.
         400 if low.contains("api key") => ProviderError::Auth(message),
+        // Groq : le modèle a mal écrit un appel d'outil. Un nouvel essai suffit souvent.
+        400 if low.contains("failed to call a function") => ProviderError::Stream(message),
         429 => ProviderError::RateLimited { message, retry_after },
         400 if low.contains("signature") || low.contains("encrypted_content") || low.contains("encrypted content") => {
             ProviderError::StaleReasoning(message)
@@ -315,7 +319,9 @@ pub(crate) fn classify(status: u16, message: String, retry_after: Option<Duratio
             if low.contains("prompt is too long")
                 || low.contains("context length")
                 || low.contains("context window")
-                || low.contains("context_length") =>
+                || low.contains("context_length")
+                || low.contains("reduce the length")
+                || low.contains("request too large") =>
         {
             ProviderError::ContextTooLong(message)
         }

@@ -8,52 +8,74 @@ interface Props {
   provider: string;
   up?: boolean;
   className?: string;
+  /** Propose les modèles de toutes les clés enregistrées ; en choisir un change aussi de fournisseur. */
+  all?: boolean;
   /** Sans ces deux propriétés, le choix porte sur le réglage général. */
   value?: string;
   onChoose?: (id: string) => void;
 }
 
-/** Choix du modèle, à partir de la liste réelle renvoyée par le fournisseur. */
-export function ModelPicker({ provider, up, className = "", value, onChoose }: Props) {
+interface Group {
+  id: string;
+  name: string;
+  models: { id: string; name: string }[];
+  failure: string;
+}
+
+/** Choix du modèle, à partir de la liste réelle renvoyée par chaque fournisseur. */
+export function ModelPicker({ provider, up, className = "", all, value, onChoose }: Props) {
   const { boot, saveSettings } = useApp();
   const [open, setOpen] = useState(false);
-  const [models, setModels] = useState<{ id: string; name: string }[] | null>(null);
-  const [failure, setFailure] = useState("");
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [waiting, setWaiting] = useState(0);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const settings = boot!.settings;
   const info = boot!.providers.find((p) => p.id === provider)!;
   const current = value ?? settings.models[provider] ?? "";
-  const ready = !info.needs_key || boot!.secrets[`provider:${provider}`];
+  const ready = boot!.providers.filter((p) => (all || p.id === provider) && (!p.needs_key || boot!.secrets[`provider:${p.id}`]));
+  const asked = ready.map((p) => p.id).join();
 
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    setModels(null);
-    setFailure("");
+    setGroups([]);
     setQuery("");
-    if (ready) {
-      api.listModels(provider).then(
-        (m) => alive && setModels(m),
-        (e) => alive && setFailure(String(e)),
+    setWaiting(ready.length);
+    for (const p of ready) {
+      const add = (g: Pick<Group, "models" | "failure">) => {
+        if (!alive) return;
+        setWaiting((n) => n - 1);
+        // Ollama n'est pas installé partout : son absence n'est pas une erreur quand d'autres modèles sont proposés.
+        if (g.failure && p.id === "ollama" && all && provider !== "ollama") return;
+        setGroups((list) => [...list, { id: p.id, name: p.name, ...g }]);
+      };
+      api.listModels(p.id).then(
+        (models) => add({ models, failure: "" }),
+        (e) => add({ models: [], failure: String(e) }),
       );
-    } else setFailure(tr(`Ajoutez une clé ${info.name} pour voir ses modèles.`, `Add a key for ${info.name} to see its models.`));
+    }
     const close = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
     window.addEventListener("pointerdown", close);
     return () => {
       alive = false;
       window.removeEventListener("pointerdown", close);
     };
-  }, [open, provider, ready, info.name]);
+  }, [open, provider, asked, all]);
 
-  const choose = (id: string) => {
+  const choose = (id: string, from = provider) => {
     setOpen(false);
     if (onChoose) return onChoose(id);
-    void saveSettings({ models: { ...settings.models, [provider]: id } });
+    void saveSettings({ ...(all ? { provider: from } : {}), models: { ...settings.models, [from]: id } });
   };
   const q = query.trim().toLowerCase();
-  const found = (models ?? []).filter((m) => `${m.id} ${m.name}`.toLowerCase().includes(q)).slice(0, 200);
-  const exact = found.some((m) => m.id.toLowerCase() === q);
+  // Le fournisseur utilisé d'abord, puis l'ordre des réglages.
+  const order = (id: string) => (id === provider ? -1 : boot!.providers.findIndex((p) => p.id === id));
+  const shown = groups
+    .map((g) => ({ ...g, models: g.models.filter((m) => `${m.id} ${m.name} ${g.name}`.toLowerCase().includes(q)).slice(0, 200) }))
+    .sort((a, b) => order(a.id) - order(b.id));
+  const found = shown.flatMap((g) => g.models.map((m) => ({ ...m, from: g.id })));
+  const exact = found.find((m) => m.id.toLowerCase() === q);
 
   return (
     <div ref={root} className={`relative ${className}`} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
@@ -78,44 +100,54 @@ export function ModelPicker({ provider, up, className = "", value, onChoose }: P
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  if (found[0] && !exact) choose(found[0].id);
+                  const first = exact ?? found[0];
+                  if (first) choose(first.id, first.from);
                   else if (query.trim()) choose(query.trim());
                 }
               }}
-              placeholder={tr(`Modèles ${info.name}`, `${info.name} models`)}
+              placeholder={all ? tr("Chercher parmi tous vos modèles", "Search all your models") : tr(`Modèles ${info.name}`, `${info.name} models`)}
               aria-label={tr("Chercher un modèle", "Search for a model")}
               className="h-10 min-w-0 flex-1 bg-transparent focus:outline-none"
             />
           </div>
           <div role="listbox" className="max-h-72 overflow-y-auto p-1.5">
-            {!models && !failure && (
+            {!ready.length && <p className="px-2.5 py-2 text-[13px] text-danger">{tr(`Ajoutez une clé ${info.name} pour voir ses modèles.`, `Add a key for ${info.name} to see its models.`)}</p>}
+            {shown.map((g) => (
+              <div key={g.id} role="group" aria-label={g.name}>
+                {all && (g.models.length > 0 || g.failure) && <p className="px-2.5 pb-1 pt-2 text-xs font-medium text-muted">{g.name}</p>}
+                {g.failure && <p className="selectable px-2.5 py-2 text-[13px] text-danger">{g.failure}</p>}
+                {g.models.map((m) => {
+                  const selected = m.id === current && g.id === provider;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => choose(m.id, g.id)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-line/60"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{m.name}</span>
+                        {m.name !== m.id && <span className="block truncate font-mono text-xs text-muted">{m.id}</span>}
+                      </span>
+                      {selected && <Check size={15} className="text-accent" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            {waiting > 0 && (
               <p className="flex items-center gap-2 px-2.5 py-2 text-muted">
                 <LoaderCircle size={14} className="animate-spin" /> {tr("Chargement", "Loading")}
               </p>
             )}
-            {failure && <p className="selectable px-2.5 py-2 text-[13px] text-danger">{failure}</p>}
-            {found.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="option"
-                aria-selected={m.id === current}
-                onClick={() => choose(m.id)}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-line/60"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{m.name}</span>
-                  {m.name !== m.id && <span className="block truncate font-mono text-xs text-muted">{m.id}</span>}
-                </span>
-                {m.id === current && <Check size={15} className="text-accent" />}
-              </button>
-            ))}
             {q && !exact && (
               <button type="button" onClick={() => choose(query.trim())} className="w-full rounded-lg px-2.5 py-1.5 text-left text-[13px] text-muted hover:bg-line/60">
                 {tr(`Utiliser l'identifiant « ${query.trim()} »`, `Use the identifier "${query.trim()}"`)}
               </button>
             )}
-            {models && !found.length && !q && <p className="px-2.5 py-2 text-[13px] text-muted">{tr("Aucun modèle disponible.", "No models available.")}</p>}
+            {ready.length > 0 && !waiting && !found.length && !q && !shown.some((g) => g.failure) && <p className="px-2.5 py-2 text-[13px] text-muted">{tr("Aucun modèle disponible.", "No models available.")}</p>}
           </div>
         </div>
       )}

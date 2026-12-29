@@ -201,7 +201,12 @@ impl Settings {
 
     /// Taille de contexte utilisable. Un modèle Ollama est borné par `num_ctx`.
     pub fn context_budget(&self) -> usize {
-        if self.provider == "ollama" { self.ollama_num_ctx as usize } else { self.context_tokens as usize }
+        match self.provider.as_str() {
+            "ollama" => self.ollama_num_ctx as usize,
+            // Presque tous les modèles de Groq s'arrêtent à 131 072 jetons, réponse comprise.
+            "groq" => self.context_tokens.min(120_000) as usize,
+            _ => self.context_tokens as usize,
+        }
     }
 
     pub fn validate(&self) -> Result<(), String> {

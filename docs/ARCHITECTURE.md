@@ -10,7 +10,7 @@ src-tauri/src/
   memory/            SQLite
   mcp.rs             Serveurs MCP ajoutés par l'utilisateur (kit officiel `rmcp`)
   tools/             Outils, regroupés en plugins
-  providers/         Anthropic, OpenAI, xAI, OpenRouter, Ollama
+  providers/         Anthropic, OpenAI, xAI, OpenRouter, Groq, Ollama
   security/          Chemins, secrets, confirmations, processus, réseau, écran
   team/              Équipe : profils, orchestrateur, messages, fichiers communs
   commands.rs        Points d'entrée appelés par l'interface
@@ -63,7 +63,7 @@ Mémoires : personnelle (visible par l'agent seul) et partagée. Au début d'une
 | --- | --- |
 | Anthropic | Messages, version `2026-10-21` |
 | OpenAI | Responses, `store: false` (les modèles récents refusent les outils sur Chat Completions) |
-| xAI, OpenRouter | Chat Completions |
+| xAI, OpenRouter, Groq | Chat Completions |
 | Ollama | `/api/chat`, pour pouvoir fixer `num_ctx` |
 
 Les modèles Claude récents lient leur raisonnement à l'historique exact. L'historique est donc en ajout seul : la consigne est fixe, et la date, le dossier et les souvenirs sont joints au dernier message. Un compactage retire tout le raisonnement antérieur. Pour les modèles Claude qui le permettent, le repli automatique côté serveur (`fallbacks`) est activé : une demande déclinée par un filtre de sécurité peut être reprise par un autre modèle Claude.

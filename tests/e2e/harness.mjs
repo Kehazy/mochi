@@ -151,5 +151,5 @@ const removeKey = async () => {
   await until("clé supprimée", `!!${find("Clé API Anthropic")}`);
   console.log("ok  la clé de test est retirée du coffre");
 };
-return { tmp, cdp, run, until, has, find, click, key, type, shot, equal, problems, close, configure, removeKey };
+return { base, tmp, cdp, run, until, has, find, click, key, type, shot, equal, problems, close, configure, removeKey };
 }

@@ -9,6 +9,7 @@ export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => invoke<Bootstrap>("save_settings", { settings }),
   setSecret: (name: string, value: string) => invoke<Bootstrap>("set_secret", { name, value }),
+  addKey: (value: string) => invoke<Bootstrap>("add_key", { value }),
   testMcp: (id: string) => invoke<McpTool[]>("test_mcp", { id }),
   listModels: (provider: string) => invoke<{ id: string; name: string }[]>("list_models", { provider }),
 
