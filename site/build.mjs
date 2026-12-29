@@ -13,7 +13,7 @@ async function image(name) {
   try {
     return await fs.readFile(path.join("../docs/images", name));
   } catch {
-    const res = await fetch(`https://raw.githubusercontent.com/Kehazy/mochi/v0.3.0/docs/images/${name}`);
+    const res = await fetch(`https://raw.githubusercontent.com/Kehazy/mochi/main/docs/images/${name}`);
     if (!res.ok) throw new Error(`${name} : ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
   }
