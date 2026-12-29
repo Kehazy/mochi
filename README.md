@@ -59,7 +59,7 @@ Les agents travaillent en même temps quand leurs tâches sont indépendantes. V
 
 ## Installer
 
-Télécharger `MOCHI_0.2.1_x64-setup.exe` depuis la page [Releases](https://github.com/Kehazy/mochi/releases/latest), puis le lancer. L'installation se fait pour l'utilisateur courant, sans droits administrateur.
+Télécharger `MOCHI_0.3.0_x64-setup.exe` depuis la page [Releases](https://github.com/Kehazy/mochi/releases/latest), puis le lancer. L'installation se fait pour l'utilisateur courant, sans droits administrateur.
 
 > [!NOTE]
 > L'installateur n'est pas signé : Windows SmartScreen peut afficher un avertissement.
@@ -106,6 +106,7 @@ npx tauri build --debug --no-bundle --config tests/e2e/tauri.e2e.json
 node tests/e2e/run.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/team.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/keys.mjs src-tauri/target/debug/mochi.exe captures
+node tests/e2e/update.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/screen.mjs src-tauri/target/debug/mochi.exe captures     # prend la souris une minute
 node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun texte français en anglais
 ```
