@@ -11,6 +11,7 @@
 - **Ordinateur** : seules des adresses http(s) et des applications du menu Démarrer peuvent être ouvertes, sans argument.
 - **Contrôle de l'écran** : désactivé par défaut. Chaque application se débloque par un accord, même en mode automatique, et chaque texte tapé en demande un, montré en entier. MOCHI ne voit ni ne pilote sa propre fenêtre, les terminaux et les gestionnaires de mots de passe. Il refuse de taper dans un champ de mot de passe et de taper un numéro de carte. Ctrl+Alt+S arrête tout ; si ce raccourci est pris, le contrôle est refusé.
 - **Notifications** : elles affichent l'intitulé de l'action ou le titre de la tâche, secrets masqués. Elles se désactivent dans Paramètres > Général.
+- **Mises à jour** : au lancement, MOCHI lit un fichier sur GitHub, qui voit donc l'adresse IP. Rien ne s'installe sans un clic. L'installateur reçu doit être signé avec la clé de MOCHI, pour la version annoncée : un faux fichier ou une ancienne version sont refusés. La recherche se désactive dans Paramètres > Général.
 - **Interface** : politique de contenu stricte, aucune image distante, aucun accès direct au système.
 
 | Risque | Exemples | Standard | Automatique |

@@ -71,6 +71,10 @@ impl Agent {
         self.active.lock().unwrap().contains_key(conversation_id)
     }
 
+    pub fn busy(&self) -> bool {
+        !self.active.lock().unwrap().is_empty()
+    }
+
     /// Arrête la tâche : la requête réseau est abandonnée et les processus sont tués.
     pub fn stop(&self, conversation_id: &str) -> bool {
         let token = self.active.lock().unwrap().get(conversation_id).cloned();

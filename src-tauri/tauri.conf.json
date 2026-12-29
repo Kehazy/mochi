@@ -17,6 +17,13 @@
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Kehazy/mochi/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAyQjMwOUMyNzlCREVCRUEKUldUcTY3MTV3Z216QXY4Q2UvUlJtWnNueVNCQlhka1N1K0VaaklHY2daMitqY05DRW9idXRLaFoK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],

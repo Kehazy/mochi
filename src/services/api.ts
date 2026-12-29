@@ -2,13 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, McpTool, Memory, Mission, MissionView, Picture, Profile, Run,
-  Settings, Task, TeamLimits, TeamMemory, TeamOverview,
+  Settings, Task, TeamLimits, TeamMemory, TeamOverview, UpdateInfo,
 } from "./types";
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => invoke<Bootstrap>("save_settings", { settings }),
   setSecret: (name: string, value: string) => invoke<Bootstrap>("set_secret", { name, value }),
+  checkUpdate: () => invoke<UpdateInfo | null>("check_update"),
+  installUpdate: () => invoke<void>("install_update"),
+  onUpdateProgress: (handler: (p: { received: number; total: number | null }) => void) => listen<{ received: number; total: number | null }>("update", (e) => handler(e.payload)),
   addKey: (value: string) => invoke<Bootstrap>("add_key", { value }),
   testMcp: (id: string) => invoke<McpTool[]>("test_mcp", { id }),
   listModels: (provider: string) => invoke<{ id: string; name: string }[]>("list_models", { provider }),

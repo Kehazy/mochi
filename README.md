@@ -64,6 +64,8 @@ Télécharger `MOCHI_0.2.1_x64-setup.exe` depuis la page [Releases](https://gith
 > [!NOTE]
 > L'installateur n'est pas signé : Windows SmartScreen peut afficher un avertissement.
 
+Ensuite, MOCHI signale lui-même les nouvelles versions et les installe quand vous le demandez.
+
 ## Démarrer
 
 1. Coller une clé Anthropic, OpenAI, xAI, OpenRouter ou Groq : MOCHI la reconnaît et charge ses modèles. Pour Ollama, sans clé, ouvrir **Paramètres > Modèles IA**.
@@ -110,7 +112,7 @@ node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun 
 
 Ces parcours partent d'une interface en français, donc d'un Windows en français.
 
-Créer l'installateur : `npm run release`. Il est placé dans `src-tauri/target/release/bundle/nsis/`.
+Créer l'installateur : `npm run release`. Avec la clé de signature (`~/.tauri/mochi.key`), `latest.json` est créé aussi. Joindre **les deux fichiers** de `release/` à la version sur GitHub : sans `latest.json`, les versions installées ne voient pas la mise à jour.
 
 ## Documentation
 

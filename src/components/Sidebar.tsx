@@ -1,4 +1,4 @@
-import { Pencil, Plus, ScrollText, Search, Settings, Trash2, Users } from "lucide-react";
+import { Download, Pencil, Plus, ScrollText, Search, Settings, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useApp } from "../hooks/useApp";
 import { useTeam } from "../hooks/useTeam";
@@ -66,7 +66,7 @@ function Item({ c }: { c: Conversation }) {
 }
 
 export function Sidebar() {
-  const { conversations, query, view, boot, refresh, startNew, show } = useApp();
+  const { conversations, query, view, boot, refresh, startNew, show, update } = useApp();
   const missions = useTeam((s) => s.running.length);
   const waiting = useTeam((s) => Object.values(s.waiting).some((n) => n > 0));
   const groups = useMemo(() => {
@@ -104,6 +104,11 @@ export function Sidebar() {
         {!conversations.length && <p className="px-2.5 pt-2 text-[13px] text-muted">{query ? tr("Aucune conversation trouvée.", "No conversations found.") : tr("Vos conversations apparaîtront ici.", "Your conversations will appear here.")}</p>}
       </div>
       <div className="space-y-0.5 border-t border-line p-3">
+        {update && (
+          <button type="button" className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-accent transition hover:bg-raised/60" onClick={() => show("settings", "general")}>
+            <Download size={16} /> <span className="truncate">{tr(`Version ${update.version} disponible`, `Version ${update.version} available`)}</span>
+          </button>
+        )}
         <button type="button" className={link(view === "team")} onClick={() => show("team")}>
           <Users size={16} /> {tr("Équipe", "Team")}
           {missions > 0 && (

@@ -15,6 +15,7 @@ src-tauri/src/
   team/              Équipe : profils, orchestrateur, messages, fichiers communs
   commands.rs        Points d'entrée appelés par l'interface
   events.rs          Évènements temps réel
+  update.rs          Mises à jour signées, depuis GitHub
 database/schema.sql  Schéma SQLite
 config/              Fournisseurs et consigne système
 tests/               Tests d'intégration et de bout en bout

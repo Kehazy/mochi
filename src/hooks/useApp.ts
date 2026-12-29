@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api } from "../services/api";
 import { reduce, toSession, type Session } from "../services/session";
-import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Picture, Settings } from "../services/types";
+import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Picture, Settings, UpdateInfo } from "../services/types";
 
 export type View = "chat" | "team" | "settings" | "journal";
 export type SettingsTab = "models" | "plugins" | "connectors" | "mcp" | "memory" | "general";
@@ -20,6 +20,8 @@ interface AppState {
   running: Record<string, boolean>;
   waiting: Record<string, boolean>;
   error: string;
+  /** Version plus récente, si GitHub en annonce une. */
+  update: UpdateInfo | null;
 
   init: () => Promise<void>;
   show: (view: View, tab?: SettingsTab) => void;
@@ -38,6 +40,7 @@ interface AppState {
   saveSettings: (patch: Partial<Settings>) => Promise<boolean>;
   setSecret: (name: string, value: string) => Promise<boolean>;
   addKey: (value: string) => Promise<boolean>;
+  checkUpdate: () => Promise<UpdateInfo | null>;
 }
 
 /** Évènements reçus pendant le chargement d'une conversation, rejoués ensuite. */
@@ -108,6 +111,7 @@ export const useApp = create<AppState>((set, get) => {
     running: {},
     waiting: {},
     error: "",
+    update: null,
 
     init: async () => {
       if (listening) return;
@@ -119,6 +123,8 @@ export const useApp = create<AppState>((set, get) => {
         sessionStorage.removeItem("reopen");
         if (tab) set({ view: "settings", tab });
         await get().refresh();
+        // Hors ligne, ou GitHub indisponible : rien à signaler, l'utilisateur n'a rien demandé.
+        if (get().boot?.updates && get().boot?.settings.check_updates) void get().checkUpdate().catch(() => {});
       } catch (e) {
         set({ fatal: String(e) });
       }
@@ -238,6 +244,11 @@ export const useApp = create<AppState>((set, get) => {
       });
     },
     setSecret: (name, value) => attempt(async () => applyBoot(await api.setSecret(name, value))),
+    checkUpdate: async () => {
+      const update = await api.checkUpdate();
+      set({ update });
+      return update;
+    },
     addKey: (value) => {
       get().clearError();
       return attempt(async () => applyBoot(await api.addKey(value)));

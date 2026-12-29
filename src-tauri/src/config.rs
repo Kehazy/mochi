@@ -151,6 +151,8 @@ pub struct Settings {
     pub language: String,
     /// Notification Windows quand MOCHI attend un accord ou a fini, hors du premier plan.
     pub notifications: bool,
+    /// Demande à GitHub, au lancement, s'il existe une nouvelle version.
+    pub check_updates: bool,
     pub team: TeamLimits,
 }
 
@@ -173,6 +175,7 @@ impl Default for Settings {
             theme: "dark".into(),
             language: "auto".into(),
             notifications: true,
+            check_updates: true,
             team: TeamLimits::default(),
         }
     }

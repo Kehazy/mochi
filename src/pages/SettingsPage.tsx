@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AddKey } from "../components/AddKey";
 import { ModelPicker } from "../components/ModelPicker";
 import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui";
+import { Updates } from "../components/Updates";
 import { useApp, type SettingsTab } from "../hooks/useApp";
 import { api } from "../services/api";
 import type { Connector, McpServer, McpTool, Memory, PluginInfo, Policy, ProviderInfo, Settings } from "../services/types";
@@ -377,6 +378,7 @@ function General() {
   const { boot, saveSettings } = useApp();
   return (
     <>
+      <Updates />
       <Row title="Langue / Language" hint={tr("S'applique à l'interface, aux agents et aux nouveaux messages. L'historique garde sa langue d'origine.", "Applies to the interface, the agents and new messages. History keeps its original language.")}>
         <Select value={boot!.settings.language} aria-label="Langue / Language" onChange={(e) => void saveSettings({ language: e.target.value as Settings["language"] })}>
           <option value="auto">{tr("Langue de Windows", "Windows language")}</option>

@@ -18,6 +18,7 @@ pub mod providers;
 pub mod security;
 pub mod team;
 pub mod tools;
+mod update;
 
 use security::{approval::Approvals, secrets::SystemSecrets};
 use std::{path::PathBuf, sync::Arc};
@@ -85,6 +86,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             let service = if profile.is_some() { "MOCHI (profil de test)" } else { "MOCHI" };
             let dir = match profile {
@@ -105,13 +107,15 @@ pub fn run() {
                 });
                 a.stop_all();
             }));
-            app.manage(commands::AppState { store, secrets, approvals, agent, team });
+            app.manage(commands::AppState { store, secrets, approvals, agent, team, update: Default::default() });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::save_settings,
             commands::set_secret,
+            update::check_update,
+            update::install_update,
             commands::add_key,
             commands::test_mcp,
             commands::list_models,

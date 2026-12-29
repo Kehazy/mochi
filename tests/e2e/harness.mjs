@@ -9,11 +9,13 @@ import path from "node:path";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** `reply(body)` renvoie `{ text, calls, hang, delay }` au format simplifié. */
-export async function launch(exe, shots, reply) {
+export async function launch(exe, shots, reply, { env = () => ({}), route = () => undefined } = {}) {
 fs.mkdirSync(shots, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mochi-e2e-"));
 let turn = 0;
 const server = http.createServer((req, res) => {
+  const file = route(req.url, base);
+  if (file !== undefined) return res.end(file);
   if (req.url.startsWith("/v1/models")) {
     res.setHeader("content-type", "application/json");
     return res.end(JSON.stringify({ data: [{ id: "claude-opus-5-6", display_name: "Claude Opus 5.6" }, { id: "claude-sonnet-5-6", display_name: "Claude Sonnet 5.6" }] }));
@@ -52,7 +54,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const port = 9333;
 const app = spawn(exe, [], {
   stdio: "ignore",
-  env: { ...process.env, MOCHI_PROFILE_DIR: path.join(tmp, "profil"), WEBVIEW2_USER_DATA_FOLDER: path.join(tmp, "webview") },
+  env: { ...process.env, MOCHI_UPDATE_URL: "http://127.0.0.1:9/", MOCHI_UPDATE_KEY: "aucune", ...env(base), MOCHI_PROFILE_DIR: path.join(tmp, "profil"), WEBVIEW2_USER_DATA_FOLDER: path.join(tmp, "webview") },
 });
 
 let ws, id = 0;
@@ -138,6 +140,8 @@ const close = async (error) => {
 /** Configure Anthropic vers le faux fournisseur, par l'interface. */
 const configure = async () => {
   await click("Paramètres");
+  // Un autre onglet a pu rester ouvert.
+  await click("Modèles IA");
   await type("Adresse de Anthropic", base);
   await key("Enter", 13);
   await type("Clé API Anthropic", "cle-de-test-e2e-123456");

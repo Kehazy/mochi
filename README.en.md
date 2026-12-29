@@ -58,6 +58,8 @@ Download `MOCHI_0.2.1_x64-setup.exe` from the [Releases](https://github.com/Keha
 > [!NOTE]
 > The installer is not signed: Windows SmartScreen may show a warning.
 
+Afterwards, MOCHI reports new versions itself and installs them when you ask.
+
 ## Getting started
 
 1. Paste an Anthropic, OpenAI, xAI, OpenRouter or Groq key: MOCHI recognizes it and loads its models. For Ollama, which needs no key, open **Settings > AI models**.
@@ -91,6 +93,6 @@ cargo test -- --ignored          # real web access
 npm test                         # interface state
 ```
 
-End-to-end tests are described in the [French README](README.md#développer). Build the installer with `npm run release`.
+End-to-end tests are described in the [French README](README.md#développer). Build the installer with `npm run release`. With the signing key (`~/.tauri/mochi.key`), `latest.json` is created too: attach **both files** from `release/` to the GitHub release, otherwise installed versions do not see the update.
 
 The code comments and the documents in `docs/` are in French.

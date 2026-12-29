@@ -30,6 +30,7 @@ pub struct AppState {
     pub approvals: Arc<Approvals>,
     pub agent: Arc<Agent>,
     pub team: Arc<Team>,
+    pub update: crate::update::Found,
 }
 
 type App<'a> = State<'a, AppState>;
@@ -52,6 +53,8 @@ pub struct Bootstrap {
     settings: Settings,
     providers: Vec<ProviderInfo>,
     plugins: Vec<PluginView>,
+    /// Cette version peut se mettre à jour toute seule.
+    updates: bool,
     /// Secrets présents dans le coffre : noms uniquement.
     secrets: BTreeMap<String, bool>,
 }
@@ -67,7 +70,7 @@ fn secret_names(settings: &Settings) -> Vec<String> {
         .collect()
 }
 
-fn snapshot(state: &AppState) -> Result<Bootstrap> {
+fn snapshot(app: &AppHandle, state: &AppState) -> Result<Bootstrap> {
     let settings = state.store.settings()?;
     let mut secrets = BTreeMap::new();
     for name in secret_names(&settings) {
@@ -77,6 +80,7 @@ fn snapshot(state: &AppState) -> Result<Bootstrap> {
     Ok(Bootstrap {
         version: env!("CARGO_PKG_VERSION"),
         language: crate::i18n::code(),
+        updates: crate::update::supported(app),
         providers: config::providers(),
         plugins: tools::plugins()
             .into_iter()
@@ -95,13 +99,13 @@ fn snapshot(state: &AppState) -> Result<Bootstrap> {
 }
 
 #[tauri::command]
-pub async fn bootstrap(state: App<'_>) -> Result<Bootstrap> {
+pub async fn bootstrap(app: AppHandle, state: App<'_>) -> Result<Bootstrap> {
     state.agent.adapt_to_keys(None).await?;
-    snapshot(&state)
+    snapshot(&app, &state)
 }
 
 #[tauri::command]
-pub async fn save_settings(state: App<'_>, settings: Settings) -> Result<Bootstrap> {
+pub async fn save_settings(app: AppHandle, state: App<'_>, settings: Settings) -> Result<Bootstrap> {
     settings.validate().map_err(AppError::Msg)?;
     // Le secret d'un connecteur supprimé, ou dont l'adresse change, ne doit pas rester utilisable.
     let before = state.store.settings()?;
@@ -121,11 +125,11 @@ pub async fn save_settings(state: App<'_>, settings: Settings) -> Result<Bootstr
     if crate::i18n::code() != before {
         state.store.localize_agents(state.store.agents()?)?;
     }
-    snapshot(&state)
+    snapshot(&app, &state)
 }
 
 #[tauri::command]
-pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<Bootstrap> {
+pub async fn set_secret(app: AppHandle, state: App<'_>, name: String, value: String) -> Result<Bootstrap> {
     if !secret_names(&state.store.settings()?).contains(&name) {
         return Err(AppError::msg(tr!("Secret inconnu", "Unknown secret")));
     }
@@ -154,17 +158,17 @@ pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<B
     if provider.is_some() {
         state.agent.adapt_to_keys(new).await?;
     }
-    snapshot(&state)
+    snapshot(&app, &state)
 }
 
 /// Clé collée sans préciser le fournisseur.
 #[tauri::command]
-pub async fn add_key(state: App<'_>, value: String) -> Result<Bootstrap> {
+pub async fn add_key(app: AppHandle, state: App<'_>, value: String) -> Result<Bootstrap> {
     if value.trim().chars().any(|c| c.is_control() || c.is_whitespace()) {
         return Err(AppError::msg(tr!("La clé contient des espaces ou des caractères invalides.", "The key contains spaces or invalid characters.")));
     }
     state.agent.add_key(&value).await?;
-    snapshot(&state)
+    snapshot(&app, &state)
 }
 
 #[tauri::command]

@@ -42,6 +42,7 @@ export interface Settings {
   theme: "dark" | "light";
   language: "auto" | "fr" | "en";
   notifications: boolean;
+  check_updates: boolean;
   team: TeamLimits;
 }
 
@@ -69,7 +70,14 @@ export interface PluginInfo {
   settings: { enabled: boolean; policy: Policy };
 }
 
+export interface UpdateInfo {
+  version: string;
+  notes: string;
+}
+
 export interface Bootstrap {
+  /** Cette version peut se mettre à jour toute seule. */
+  updates: boolean;
   /** Langue affichée, une fois `auto` résolu. */
   language: "fr" | "en";
   version: string;
