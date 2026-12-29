@@ -4,5 +4,6 @@
   { "id": "xai", "name": "xAI", "base_url": "https://api.x.ai/v1", "needs_key": true, "key_url": "https://console.x.ai", "default_model": "" },
   { "id": "openrouter", "name": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "needs_key": true, "key_url": "https://openrouter.ai/settings/keys", "default_model": "" },
   { "id": "groq", "name": "Groq", "base_url": "https://api.groq.com/openai/v1", "needs_key": true, "key_url": "https://console.groq.com/keys", "default_model": "" },
-  { "id": "ollama", "name": "Ollama (local)", "base_url": "http://localhost:11434", "needs_key": false, "key_url": "https://ollama.com/download", "default_model": "" }
+  { "id": "ollama", "name": "Ollama (local)", "base_url": "http://localhost:11434", "needs_key": false, "key_url": "https://ollama.com/download", "default_model": "" },
+  { "id": "mochi-brain", "name": "Mochi Brain (local)", "base_url": "", "needs_key": false, "key_url": "", "default_model": "" }
 ]

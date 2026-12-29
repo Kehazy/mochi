@@ -13,6 +13,7 @@ pub mod executor;
 pub mod mcp;
 pub mod learn;
 pub mod memory;
+pub mod mochi_brain;
 pub mod notify;
 pub mod planner;
 pub mod providers;
@@ -135,6 +136,12 @@ pub fn run() {
             commands::update_memory,
             commands::delete_memory,
             commands::learning,
+            commands::brain_status,
+            commands::brain_add,
+            commands::brain_select,
+            commands::brain_forget,
+            commands::brain_load,
+            commands::brain_unload,
             commands::decide_proposal,
             commands::delete_review,
             commands::pick_documents,

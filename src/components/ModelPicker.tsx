@@ -46,8 +46,8 @@ export function ModelPicker({ provider, up, className = "", all, value, onChoose
       const add = (g: Pick<Group, "models" | "failure">) => {
         if (!alive) return;
         setWaiting((n) => n - 1);
-        // Ollama n'est pas installé partout : son absence n'est pas une erreur quand d'autres modèles sont proposés.
-        if (g.failure && p.id === "ollama" && all && provider !== "ollama") return;
+        // Un modèle local n'est pas installé partout : son absence n'est pas une erreur quand d'autres sont proposés.
+        if (g.failure && !p.needs_key && all && provider !== p.id) return;
         setGroups((list) => [...list, { id: p.id, name: p.name, ...g }]);
       };
       api.listModels(p.id).then(

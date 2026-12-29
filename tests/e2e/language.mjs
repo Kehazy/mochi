@@ -51,6 +51,12 @@ try {
     await has(text);
     await check(tab.toLowerCase().replace(" ", "-"));
   }
+  await click("Mochi Brain");
+  await has("No model yet");
+  await check("brain");
+  await click("Training");
+  await has("Unavailable");
+  await check("brain-training");
   await click("Learning");
   await has("No reviews yet.");
   await check("learning");

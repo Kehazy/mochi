@@ -7,6 +7,7 @@ use crate::{
     learn::{documents, Document, Proposal, Review},
     mcp::RemoteTool,
     memory::{ActionRow, Conversation, Memory, MessageRow, ProjectTask, RunRow, Store},
+    mochi_brain,
     providers::{ModelInfo, Picture},
     security::{
         approval::{Approvals, Decision, PendingApproval},
@@ -174,6 +175,10 @@ pub async fn add_key(app: AppHandle, state: App<'_>, value: String) -> Result<Bo
 
 #[tauri::command]
 pub async fn list_models(state: App<'_>, provider: String) -> Result<Vec<ModelInfo>> {
+    if provider == mochi_brain::ID {
+        // La liste vient du disque : elle existe même quand rien n'est chargé.
+        return state.agent.brain.list();
+    }
     let settings = state.store.settings()?;
     let p = state.agent.provider(&settings, &provider).map_err(|e| AppError::msg(e.to_string()))?;
     p.list_models().await.map_err(|e| AppError::msg(e.to_string()))
@@ -355,6 +360,50 @@ pub async fn pick_documents(app: AppHandle, state: App<'_>) -> Result<Vec<String
 #[tauri::command]
 pub async fn delete_document(state: App<'_>, id: String) -> Result<()> {
     state.store.delete_document(&id)
+}
+
+// --- Mochi Brain
+
+#[tauri::command]
+pub async fn brain_status(state: App<'_>) -> Result<mochi_brain::Status> {
+    state.agent.brain.status()
+}
+
+/// Fait choisir un dossier de modèle. Rien n'est téléchargé ni copié. `false` si l'utilisateur annule.
+#[tauri::command]
+pub async fn brain_add(app: AppHandle, state: App<'_>) -> Result<bool> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file().set_title(tr!("Choisir le dossier d'un modèle Mochi Brain", "Choose the folder of a Mochi Brain model"));
+    if let Some(dir) = mochi_brain::start_folder(&state.store.brain_library()?) {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog.pick_folder(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(picked) = rx.await.ok().flatten() else { return Ok(false) };
+    let path = picked.into_path().map_err(|e| AppError::msg(e.to_string()))?;
+    state.agent.brain.add_folder(&path.to_string_lossy())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn brain_select(state: App<'_>, path: String) -> Result<()> {
+    state.agent.brain.select(&path)
+}
+
+#[tauri::command]
+pub async fn brain_forget(state: App<'_>, path: String) -> Result<()> {
+    state.agent.brain.forget(&path)
+}
+
+#[tauri::command]
+pub async fn brain_load(state: App<'_>) -> Result<()> {
+    state.agent.brain.load().await
+}
+
+#[tauri::command]
+pub async fn brain_unload(state: App<'_>) -> Result<()> {
+    state.agent.brain.unload().await
 }
 
 #[tauri::command]

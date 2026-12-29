@@ -8,6 +8,7 @@ use crate::{
     executor::{Executor, RunState},
     learn::Work,
     mcp::Hub,
+    mochi_brain::{self, Brain, MochiBrainProvider},
     memory::{now, MessageRow, RunRow, Store},
     providers::{self, Block, ChatRequest, Completion, Delta, Picture, ProviderError, Role, StopReason, ToolSpec, Usage},
     security::{
@@ -32,6 +33,8 @@ const MAX_SAME_FAILURE: u32 = 2;
 pub struct Agent {
     pub(crate) exec: Executor,
     pub(crate) mcp: Hub,
+    /// Modèle local, partagé par la conversation et tous les agents.
+    pub brain: Arc<Brain>,
     http: reqwest::Client,
     active: Mutex<HashMap<String, CancellationToken>>,
 }
@@ -61,6 +64,7 @@ pub(crate) fn urls_in(text: &str) -> Vec<String> {
 impl Agent {
     pub fn new(store: Arc<Store>, secrets: Arc<dyn SecretStore>, approvals: Arc<Approvals>, sink: Arc<dyn EventSink>) -> Arc<Self> {
         Arc::new(Self {
+            brain: Brain::new(store.clone()),
             exec: Executor { store, secrets, approvals, sink },
             mcp: Hub::default(),
             http: providers::http_client(),
@@ -93,8 +97,18 @@ impl Agent {
 
     /// Fournisseur configuré, pour l'agent ou pour un test de connexion.
     pub fn provider(&self, settings: &Settings, id: &str) -> std::result::Result<Box<dyn providers::Provider>, ProviderError> {
+        if id == mochi_brain::ID {
+            self.brain.ready(settings.models.get(id).map_or("", String::as_str))?;
+            return Ok(Box::new(MochiBrainProvider { brain: self.brain.clone() }));
+        }
         let key = self.exec.secrets.get(&format!("provider:{id}")).map_err(ProviderError::NotConfigured)?;
         providers::build(settings, id, key, self.http.clone())
+    }
+
+    /// Place disponible pour une conversation. Celle d'un modèle Mochi Brain vient du modèle lui-même.
+    fn context_budget(&self, settings: &Settings) -> usize {
+        let own = (settings.provider == mochi_brain::ID).then(|| self.brain.context_length()).flatten();
+        own.unwrap_or_else(|| settings.context_budget())
     }
 
     fn has_key(&self, provider: &str) -> bool {
@@ -457,8 +471,9 @@ impl Agent {
         let rows = store.messages(conv)?;
         let mut marks = store.conversation(conv)?.compaction;
         // Réserve de quoi répondre en plus de la consigne et des outils.
-        let reserve = brain::overhead(&run.system, specs) + settings.context_budget() / 8;
-        let budget = settings.context_budget().saturating_sub(reserve).max(2_000);
+        let room = self.context_budget(settings);
+        let reserve = brain::overhead(&run.system, specs) + room / 8;
+        let budget = room.saturating_sub(reserve).max(2_000);
         if let Some(c) = brain::compact(&rows, marks, budget, false) {
             marks = c;
             store.set_compaction(conv, c)?;

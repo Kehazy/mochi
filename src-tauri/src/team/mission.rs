@@ -16,6 +16,7 @@ use crate::{
     executor::{Hooks, RunState, TeamContext},
     learn::Work,
     memory::{new_id, now, Store},
+    mochi_brain,
     providers::{Block, Role, Usage},
     security::paths,
     tools::{self, TeamTools},
@@ -264,6 +265,13 @@ impl Team {
         for profile in profiles.into_iter().filter(|p| p.enabled) {
             let own = profile.settings(&settings);
             let ready = self.agent.provider(&own, &own.provider).map(|_| ()).map_err(|e| e.to_string());
+            // Un agent sans outils ne pourrait même pas rendre sa tâche.
+            let ready = ready.and_then(|_| {
+                if own.provider == mochi_brain::ID && !self.agent.brain.supports_tools() {
+                    return Err(tr!("le modèle Mochi Brain chargé n'utilise pas d'outils", "the loaded Mochi Brain model does not use tools").into());
+                }
+                Ok(())
+            });
             let ready = ready.and_then(|_| if own.model().is_empty() { Err(tr!("aucun modèle choisi", "no model selected").into()) } else { Ok(()) });
             match ready {
                 Ok(()) => {

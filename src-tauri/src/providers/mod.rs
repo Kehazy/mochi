@@ -245,6 +245,8 @@ pub fn build(
         "anthropic" => Box::new(anthropic::Anthropic { http, base, key }),
         "openai" => Box::new(openai::OpenAi { http, base, key }),
         "ollama" => Box::new(ollama::Ollama { http, base }),
+        // Son modèle chargé vit plus longtemps qu'une requête : voir `Agent::provider`.
+        crate::mochi_brain::ID => return Err(ProviderError::NotConfigured(tr!("Mochi Brain n'est pas chargé.", "Mochi Brain is not loaded.").into())),
         id => Box::new(chat_completions::ChatCompletions { http, base, key, id: id.to_string() }),
     })
 }

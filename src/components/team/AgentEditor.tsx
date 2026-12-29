@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../hooks/useApp";
 import { useTeam } from "../../hooks/useTeam";
+import { BRAIN } from "../../services/brain";
 import { api } from "../../services/api";
 import type { Policy, Profile, Task, TeamMemory } from "../../services/types";
 import { Mochi } from "../Mochi";
@@ -196,6 +197,7 @@ export function AgentEditor({ agent }: { agent: Profile }) {
               )}
             </div>
           </div>
+          {p.provider === BRAIN && <p className="text-[13px] text-muted">{tr("Chargez le modèle dans la page Mochi Brain avant une mission, sinon l'agent en sera absent.", "Load the model on the Mochi Brain page before a mission, otherwise the agent will be absent from it.")}</p>}
           {keyless && <p className="text-[13px] text-warn">{tr("Aucune clé pour ce fournisseur : l'agent sera absent des missions tant qu'elle n'est pas ajoutée dans Paramètres.", "No key for this provider: the agent will be absent from missions until one is added in Settings.")}</p>}
 
           <fieldset>

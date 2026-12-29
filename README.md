@@ -79,6 +79,8 @@ Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. Une
 
 **Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, Groq, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
 
+**Mochi Brain :** la page est prête à accueillir le futur modèle local de MOCHI, qui n'est pas encore disponible. Le format attendu est décrit dans [Mochi Brain](docs/MOCHI-BRAIN.md).
+
 **Apprentissage :** MOCHI retient vos corrections, fait le bilan des travaux difficiles et étudie vos documents (PDF, .docx, texte). La page **Apprentissage** montre ce qu'il propose : rien ne s'applique avant votre accord, et il ne touche jamais à son propre code sans vous le demander.
 
 **Contrôle de l'écran :** à activer dans **Paramètres > Plugins**. MOCHI regarde une fenêtre, y clique et y tape à votre place, avec votre accord pour chaque application et pour chaque texte. **Ctrl+Alt+S** arrête tout. Il faut un modèle qui lit les images.
@@ -111,6 +113,7 @@ node tests/e2e/team.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/keys.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/update.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/learn.mjs src-tauri/target/debug/mochi.exe captures
+node tests/e2e/brain.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/screen.mjs src-tauri/target/debug/mochi.exe captures     # prend la souris une minute
 node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun texte français en anglais
 ```
@@ -125,3 +128,4 @@ Le site (`site/`) se construit avec `npm install && npm run build` dans ce dossi
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Sécurité et limites](docs/SECURITE.md)
+- [Mochi Brain : intégrer le modèle local](docs/MOCHI-BRAIN.md)

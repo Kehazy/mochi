@@ -1,4 +1,4 @@
-import { Download, GraduationCap, Pencil, Plus, ScrollText, Search, Settings, Trash2, Users } from "lucide-react";
+import { Brain, Download, GraduationCap, Pencil, Plus, ScrollText, Search, Settings, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useApp } from "../hooks/useApp";
 import { useTeam } from "../hooks/useTeam";
@@ -118,6 +118,7 @@ export function Sidebar() {
             </span>
           )}
         </button>
+        <button type="button" className={link(view === "brain")} onClick={() => show("brain")}><Brain size={16} /> Mochi Brain</button>
         <button type="button" className={link(view === "learning")} onClick={() => show("learning")}>
           <GraduationCap size={16} /> {tr("Apprentissage", "Learning")}
           {proposals > 0 && <span className="ml-auto text-xs text-warn">{tr(`${proposals} à valider`, `${proposals} to approve`)}</span>}

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
-  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, Learning, McpTool, Memory, Mission, MissionView, Picture, Profile, Run,
+  Action, ArtifactInfo, Bootstrap, BrainStatus, Conversation, Decision, Detail, Envelope, FileVersion, Learning, McpTool, Memory, Mission, MissionView, Picture, Profile, Run,
   Settings, Task, TeamLimits, TeamMemory, TeamOverview, UpdateInfo,
 } from "./types";
 
@@ -31,6 +31,13 @@ export const api = {
   memories: (query: string) => invoke<Memory[]>("list_memories", { query }),
   addMemory: (kind: string, content: string) => invoke<Memory>("add_memory", { kind, content }),
   updateMemory: (id: string, content: string) => invoke<void>("update_memory", { id, content }),
+  brainStatus: () => invoke<BrainStatus>("brain_status"),
+  /** Ouvre le choix de dossier. */
+  brainAdd: () => invoke<boolean>("brain_add"),
+  brainSelect: (path: string) => invoke<void>("brain_select", { path }),
+  brainForget: (path: string) => invoke<void>("brain_forget", { path }),
+  brainLoad: () => invoke<void>("brain_load"),
+  brainUnload: () => invoke<void>("brain_unload"),
   learning: () => invoke<Learning>("learning"),
   decideProposal: (id: string, accept: boolean, content: string) => invoke<void>("decide_proposal", { id, accept, content }),
   deleteReview: (id: string) => invoke<void>("delete_review", { id }),

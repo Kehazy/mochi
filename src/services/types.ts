@@ -319,6 +319,28 @@ export interface StudiedDocument {
   created_at: string;
 }
 
+export interface BrainModel {
+  path: string;
+  manifest: { name: string; version: string; runtime: string; context_length: number; tools: boolean; images: boolean; license: string } | null;
+  /** Empêchent le chargement. */
+  problems: string[];
+  warnings: string[];
+  missing: string[];
+  size: number;
+}
+
+export interface BrainStatus {
+  state: "absent" | "unloaded" | "loading" | "ready" | "failed";
+  error: string | null;
+  inference_error: string | null;
+  loaded: string | null;
+  active_requests: number;
+  runtimes: string[];
+  models: BrainModel[];
+  /** Chemin du modèle choisi. */
+  active: string;
+}
+
 export interface Learning {
   proposals: Proposal[];
   reviews: Review[];

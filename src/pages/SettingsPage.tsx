@@ -6,6 +6,7 @@ import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui
 import { Updates } from "../components/Updates";
 import { useApp, type SettingsTab } from "../hooks/useApp";
 import { api } from "../services/api";
+import { BRAIN } from "../services/brain";
 import type { Connector, McpServer, McpTool, Memory, PluginInfo, Policy, ProviderInfo, Settings } from "../services/types";
 import { tr } from "../services/i18n";
 
@@ -103,7 +104,7 @@ function Provider({ info }: { info: ProviderInfo }) {
 }
 
 function Models() {
-  const { boot, saveSettings } = useApp();
+  const { boot, saveSettings, show } = useApp();
   return (
     <>
       <p className="mb-5 max-w-prose text-muted">{tr("Les clés sont gardées dans le Gestionnaire d'identification Windows. Elles ne sont ni affichées ni transmises au modèle.", "Keys are kept in Windows Credential Manager. They are never displayed or sent to the model.")}</p>
@@ -111,8 +112,11 @@ function Models() {
         <h3 className="mb-3 text-base font-semibold">{tr("Ajouter une clé", "Add a key")}</h3>
         <AddKey />
       </section>
-      <div className="space-y-4">{boot!.providers.map((p) => <Provider key={p.id} info={p} />)}</div>
+      <div className="space-y-4">{boot!.providers.filter((p) => p.id !== BRAIN).map((p) => <Provider key={p.id} info={p} />)}</div>
       <div className="mt-6">
+        <Row title="Mochi Brain" hint={tr("Le modèle local de MOCHI se gère dans sa propre page.", "MOCHI's local model is managed on its own page.")}>
+          <Button onClick={() => show("brain")}>{tr("Ouvrir", "Open")}</Button>
+        </Row>
         <Row title={tr("Effort de réflexion", "Reasoning effort")} hint={tr("Plus d'effort : meilleurs résultats sur les tâches difficiles, mais plus lent et plus cher. Appliqué par Anthropic, OpenAI et OpenRouter, si le modèle le permet.", "More effort gives better results on hard tasks, but is slower and more expensive. Applied by Anthropic, OpenAI and OpenRouter when the model supports it.")}>
           <Select value={boot!.settings.effort} aria-label={tr("Effort de réflexion", "Reasoning effort")} onChange={(e) => void saveSettings({ effort: e.target.value as Settings["effort"] })}>
             <option value="auto">{tr("Réglage du modèle", "Model default")}</option>

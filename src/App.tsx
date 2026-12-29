@@ -6,6 +6,7 @@ import { Sidebar } from "./components/Sidebar";
 import { IconButton } from "./components/ui";
 import { useApp } from "./hooks/useApp";
 import { useTeam } from "./hooks/useTeam";
+import { BrainPage } from "./pages/BrainPage";
 import { ChatPage } from "./pages/ChatPage";
 import { JournalPage } from "./pages/JournalPage";
 import { LearningPage } from "./pages/LearningPage";
@@ -64,6 +65,7 @@ export function App() {
       <main className="relative min-w-0 flex-1">
         {view === "chat" && <ChatPage />}
         {view === "team" && <TeamPage />}
+        {view === "brain" && <BrainPage />}
         {view === "learning" && <LearningPage />}
         {view === "settings" && <SettingsPage />}
         {view === "journal" && <JournalPage />}
