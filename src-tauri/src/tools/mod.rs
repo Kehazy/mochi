@@ -3,6 +3,7 @@
 //! Ajouter un outil : implémenter `Tool`, puis l'inscrire dans `plugins()`.
 
 mod commands;
+mod computer;
 mod files;
 mod memory;
 mod plan;
@@ -84,6 +85,10 @@ pub enum Effect {
     FileMoved { from: String, to: String },
     Command { command: String, exit_code: Option<i32> },
     HttpSent { method: String, url: String, status: u16 },
+    /// Site ou application ouvert à l'écran.
+    Opened { target: String },
+    /// Appel d'un outil d'un serveur MCP.
+    Mcp { server: String, tool: String },
 }
 
 /// Changement d'état de la conversation demandé par un outil.
@@ -185,6 +190,21 @@ pub fn plugins() -> Vec<Plugin> {
             description: tr!("Appelle vos connecteurs et d'autres API HTTP. Les secrets restent invisibles pour le modèle.", "Calls your connectors and other HTTP APIs. Secrets stay invisible to the model."),
             core: false,
             tools: vec![Arc::new(web::HttpRequest)],
+        },
+        Plugin {
+            id: "computer",
+            name: tr!("Ordinateur", "Computer"),
+            description: tr!("Ouvre des sites dans votre navigateur et des applications du menu Démarrer.", "Opens websites in your browser and applications from the Start menu."),
+            core: false,
+            tools: vec![Arc::new(computer::OpenUrl), Arc::new(computer::OpenApp)],
+        },
+        // Ses outils viennent des serveurs, au début de chaque tâche : voir `mcp`.
+        Plugin {
+            id: "mcp",
+            name: tr!("Serveurs MCP", "MCP servers"),
+            description: tr!("Donne accès aux outils de vos serveurs MCP. Tout ce qui peut envoyer ou modifier demande votre accord à chaque fois, même en mode automatique.", "Gives access to the tools of your MCP servers. Anything that may send or change something asks for your approval every time, even in automatic mode."),
+            core: false,
+            tools: vec![],
         },
         Plugin {
             id: "memory",
@@ -309,7 +329,7 @@ mod tests {
             assert!(seen.insert(spec.name), "{} en double", spec.name);
             assert_eq!(spec.schema["type"], "object", "{}", spec.name);
         }
-        assert_eq!(seen.len(), 20);
+        assert_eq!(seen.len(), 22);
     }
 
     #[test]

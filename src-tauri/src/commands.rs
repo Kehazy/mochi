@@ -4,6 +4,7 @@ use crate::{
     agent::Agent,
     config::{self, PluginSettings, ProviderInfo, Settings, TeamLimits},
     error::{AppError, Result},
+    mcp::RemoteTool,
     memory::{ActionRow, Conversation, Memory, MessageRow, ProjectTask, RunRow, Store},
     providers::ModelInfo,
     security::{
@@ -62,6 +63,7 @@ fn secret_names(settings: &Settings) -> Vec<String> {
         .map(|p| format!("provider:{}", p.id))
         .chain(["search:brave".into(), "search:tavily".into()])
         .chain(settings.connectors.iter().map(|c| format!("connector:{}", c.id)))
+        .chain(settings.mcp_servers.iter().map(|m| format!("mcp:{}", m.id)))
         .collect()
 }
 
@@ -101,7 +103,12 @@ pub async fn bootstrap(state: App<'_>) -> Result<Bootstrap> {
 pub async fn save_settings(state: App<'_>, settings: Settings) -> Result<Bootstrap> {
     settings.validate().map_err(AppError::Msg)?;
     // Le secret d'un connecteur supprimé, ou dont l'adresse change, ne doit pas rester utilisable.
-    for old in state.store.settings()?.connectors {
+    let before = state.store.settings()?;
+    for old in before.mcp_servers.iter().filter(|old| !settings.mcp_servers.iter().any(|m| m.same_target(old))) {
+        state.secrets.delete(&format!("mcp:{}", old.id)).map_err(AppError::Msg)?;
+    }
+    state.agent.mcp.retain(&settings);
+    for old in before.connectors {
         let same = settings.connectors.iter().any(|c| c.id == old.id && c.base_url == old.base_url);
         if !same {
             state.secrets.delete(&format!("connector:{}", old.id)).map_err(AppError::Msg)?;
@@ -121,6 +128,10 @@ pub async fn set_secret(state: App<'_>, name: String, value: String) -> Result<B
     if !secret_names(&state.store.settings()?).contains(&name) {
         return Err(AppError::msg(tr!("Secret inconnu", "Unknown secret")));
     }
+    if let Some(id) = name.strip_prefix("mcp:") {
+        // Le serveur a lu l'ancien secret à son démarrage.
+        state.agent.mcp.close(id);
+    }
     let value = value.trim();
     if value.is_empty() {
         state.secrets.delete(&name).map_err(AppError::Msg)?;
@@ -137,6 +148,15 @@ pub async fn list_models(state: App<'_>, provider: String) -> Result<Vec<ModelIn
     let settings = state.store.settings()?;
     let p = state.agent.provider(&settings, &provider).map_err(|e| AppError::msg(e.to_string()))?;
     p.list_models().await.map_err(|e| AppError::msg(e.to_string()))
+}
+
+/// Se connecte à un serveur MCP et renvoie ses outils.
+#[tauri::command]
+pub async fn test_mcp(state: App<'_>, id: String) -> Result<Vec<RemoteTool>> {
+    let settings = state.store.settings()?;
+    let server = settings.mcp_servers.iter().find(|m| m.id == id).ok_or_else(|| AppError::msg(tr!("Serveur MCP introuvable", "MCP server not found")))?;
+    let secret = state.secrets.get(&format!("mcp:{id}")).map_err(AppError::Msg)?;
+    state.agent.mcp.list(server, secret).await.map_err(AppError::Msg)
 }
 
 #[derive(Serialize)]

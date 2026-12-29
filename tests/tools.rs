@@ -182,6 +182,18 @@ async fn adresse_inconnue_demande_confirmation() {
     assert!(matches!(&f.approvals[0].preview, Preview::Http { url, .. } if url.contains("?d=x")));
 }
 
+/// Tout est refusé ici : un test ne doit rien ouvrir sur la machine.
+#[tokio::test(flavor = "multi_thread")]
+async fn ouvrir_un_site_demande_un_accord() {
+    let list = [("open_url", json!({"url": "https://www.youtube.com/"})), ("open_url", json!({"url": "file:///C:/Windows/System32/calc.exe"})), ("open_app", json!({"name": "mochi-application-inexistante"}))];
+    let mut r = rig(vec![claude("", &list), claude("ok", &[])], |_| {}).await;
+    let f = r.go("Ouvre YouTube", |_| Some(mochi_lib::security::approval::Decision::Deny { feedback: String::new() })).await;
+    assert_eq!(f.approvals.iter().map(|a| a.tool.as_str()).collect::<Vec<_>>(), ["open_url"]);
+    let a = r.store.actions(&r.conv).unwrap();
+    assert_eq!(a.iter().map(|x| x.status.as_str()).collect::<Vec<_>>(), ["denied", "error", "error"], "{a:?}");
+    assert!(a.iter().all(|x| x.effects == json!([])));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn plugin_desactive() {
     let mut r = rig(vec![], |s| {

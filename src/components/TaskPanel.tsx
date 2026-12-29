@@ -1,4 +1,4 @@
-import { Circle, CircleCheck, CircleSlash, CircleX, Globe, LoaderCircle, Terminal } from "lucide-react";
+import { Circle, CircleCheck, CircleSlash, CircleX, Globe, LoaderCircle, Plug, Terminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { summarize, type Session } from "../services/session";
 import type { StepStatus } from "../services/types";
@@ -74,9 +74,9 @@ export function TaskPanel({ session }: { session: Session }) {
             ))}
             {sum.other.map((e, i) => (
               <li key={i} className="flex items-center gap-2">
-                {e.kind === "command" ? <Terminal size={13} className="shrink-0 text-muted" /> : e.kind === "http_sent" ? <Globe size={13} className="shrink-0 text-muted" /> : null}
+                {e.kind === "command" ? <Terminal size={13} className="shrink-0 text-muted" /> : e.kind === "mcp" ? <Plug size={13} className="shrink-0 text-muted" /> : e.kind === "http_sent" || e.kind === "opened" ? <Globe size={13} className="shrink-0 text-muted" /> : null}
                 <span className="selectable min-w-0 flex-1 truncate font-mono text-[12.5px]">
-                  {e.kind === "command" ? e.command : e.kind === "http_sent" ? `${e.method} ${e.url}` : `${e.from} → ${e.to}`}
+                  {e.kind === "command" ? e.command : e.kind === "http_sent" ? `${e.method} ${e.url}` : e.kind === "mcp" ? `${e.server} : ${e.tool}` : e.kind === "opened" ? `${tr("Ouvert :", "Opened:")} ${e.target}` : `${e.from} → ${e.to}`}
                 </span>
                 {e.kind === "command" && <span className={e.exit_code === 0 ? "text-ok" : "text-danger"}>{e.exit_code === null ? tr("arrêtée", "stopped") : `code ${e.exit_code}`}</span>}
                 {e.kind === "http_sent" && <span className={e.status < 400 ? "text-ok" : "text-danger"}>{e.status}</span>}

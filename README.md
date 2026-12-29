@@ -41,6 +41,7 @@ Vous pouvez aussi créer vos propres agents. Chacun peut avoir son fournisseur, 
 ![Un agent demande l'accord avant d'écrire un fichier, avec le contenu exact](docs/images/accord.png)
 
 - **Accord avant d'agir.** Par défaut, MOCHI demande avant toute action sensible et montre le détail exact : diff, commande ou requête.
+- **Prévenu à temps.** Une notification Windows signale un accord attendu ou une tâche finie quand MOCHI est en arrière-plan.
 - **Arrêt immédiat.** Le bouton rouge arrête la tâche et tue ses processus.
 - **Clés protégées.** Elles sont rangées dans le Gestionnaire d'identification Windows, jamais dans le code ni dans la base.
 - **Tout est noté.** Le journal garde la trace des actions effectuées.
@@ -74,6 +75,8 @@ Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. **L
 **Langues :** français et anglais. MOCHI suit la langue de Windows ; le choix se change dans **Paramètres > Général**.
 
 **Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
+
+**Serveurs MCP :** dans **Paramètres > Serveurs MCP**, ajouter un programme ou une adresse pour donner de nouveaux outils à MOCHI. En équipe, cocher le serveur dans la fiche de chaque agent qui doit s'en servir. Tout envoi demande un accord.
 
 ## Développer
 

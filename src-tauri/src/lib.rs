@@ -10,7 +10,9 @@ pub mod config;
 pub mod error;
 pub mod events;
 pub mod executor;
+pub mod mcp;
 pub mod memory;
+pub mod notify;
 pub mod planner;
 pub mod providers;
 pub mod security;
@@ -21,12 +23,55 @@ use security::{approval::Approvals, secrets::SystemSecrets};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{AppHandle, Emitter, Manager};
 
-struct WindowSink(AppHandle);
+struct WindowSink {
+    app: AppHandle,
+    store: Arc<memory::Store>,
+}
 
 impl events::EventSink for WindowSink {
     fn emit(&self, envelope: events::Envelope) {
+        let notice = notify::notice(&envelope);
         // Échoue seulement si la fenêtre est fermée ; l'état reste dans la base.
-        let _ = self.0.emit("agent", envelope);
+        let _ = self.app.emit("agent", envelope);
+        if let Some(n) = notice {
+            let (app, store) = (self.app.clone(), self.store.clone());
+            // À part : interroger la fenêtre attend le fil principal, et l'appelant tient parfois un verrou.
+            tauri::async_runtime::spawn_blocking(move || show_notice(app, &store, n));
+        }
+    }
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Prévient l'utilisateur quand MOCHI n'est pas au premier plan. Un clic ouvre la conversation ou la mission.
+fn show_notice(app: AppHandle, store: &memory::Store, mut n: notify::Notice) {
+    let looking = app.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false));
+    if looking || !store.settings().is_ok_and(|s| s.notifications) {
+        return;
+    }
+    if n.body.is_empty() {
+        n.body = store.conversation(&n.id).map(|c| c.title).unwrap_or_default();
+    }
+    #[cfg(windows)]
+    {
+        use tauri_winrt_notification::Toast;
+        // Windows n'accepte que l'identifiant d'une application installée : une version de développement en emprunte un.
+        let id = if cfg!(debug_assertions) { Toast::POWERSHELL_APP_ID.to_string() } else { app.config().identifier.clone() };
+        // Une notification perdue ne doit pas gêner le travail : l'accord reste affiché dans l'application.
+        let _ = Toast::new(&id)
+            .title(&n.title.clone())
+            .text1(&n.body.clone())
+            .on_activated(move |_| {
+                show_window(&app);
+                let _ = app.emit("open", n.clone());
+                Ok(())
+            })
+            .show();
     }
 }
 
@@ -35,12 +80,7 @@ pub fn run() {
     // Un profil séparé (tests) peut tourner à côté de l'application installée.
     let profile = std::env::var("MOCHI_PROFILE_DIR").ok().filter(|p| !p.is_empty()).map(PathBuf::from);
     if profile.is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
-        }));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)));
     }
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -55,7 +95,7 @@ pub fn run() {
             i18n::set(&store.settings()?.language);
             let secrets: Arc<dyn security::secrets::SecretStore> = Arc::new(SystemSecrets::new(service));
             let approvals = Arc::new(Approvals::default());
-            let sink = Arc::new(WindowSink(app.handle().clone()));
+            let sink = Arc::new(WindowSink { app: app.handle().clone(), store: store.clone() });
             let agent = agent::Agent::new(store.clone(), secrets.clone(), approvals.clone(), sink);
             let team = team::Team::new(agent.clone())?;
             app.manage(commands::AppState { store, secrets, approvals, agent, team });
@@ -65,6 +105,7 @@ pub fn run() {
             commands::bootstrap,
             commands::save_settings,
             commands::set_secret,
+            commands::test_mcp,
             commands::list_models,
             commands::list_conversations,
             commands::open_conversation,

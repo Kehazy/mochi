@@ -63,11 +63,15 @@ pub struct RunState {
     pub system: String,
     /// Présent pour un agent d'équipe, absent pour la conversation simple.
     pub team: Option<TeamContext>,
+    /// Outils des serveurs MCP, chargés au début de la tâche puis figés.
+    pub mcp: tokio::sync::OnceCell<Vec<Arc<dyn Tool>>>,
 }
 
 impl RunState {
     pub fn tools(&self, settings: &Settings) -> Vec<(&'static str, Arc<dyn Tool>)> {
-        tools::available(settings, self.team.as_ref().map(|t| &t.tools))
+        let mut list = tools::available(settings, self.team.as_ref().map(|t| &t.tools));
+        list.extend(self.mcp.get().into_iter().flatten().map(|t| ("mcp", t.clone())));
+        list
     }
 }
 
@@ -99,6 +103,7 @@ impl Executor {
             .map(|p| format!("provider:{}", p.id))
             .chain(["search:brave".into(), "search:tavily".into()])
             .chain(settings.connectors.iter().map(|c| format!("connector:{}", c.id)))
+            .chain(settings.mcp_servers.iter().map(|m| format!("mcp:{}", m.id)))
             .filter_map(|n| self.secrets.get(&n).ok().flatten())
             .collect()
     }

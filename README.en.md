@@ -41,6 +41,7 @@ You can also create your own agents. Each one can have its own provider, model, 
 ![MOCHI asks for approval before running a command](docs/images/approval.en.png)
 
 - **Approval before acting.** By default, MOCHI asks before any sensitive action and shows the exact details: diff, command or request.
+- **Told in time.** A Windows notification signals a pending approval or a finished task when MOCHI is in the background.
 - **Immediate stop.** The red button stops the task and kills its processes.
 - **Protected keys.** They are stored in Windows Credential Manager, never in the code or the database.
 - **Everything is logged.** The action log keeps track of what was done.
@@ -68,6 +69,8 @@ For a team mission, open **Team** and choose a shared folder. **Limits** caps th
 **Languages:** English and French. MOCHI follows the Windows language; you can change it in **Settings > General**.
 
 **Providers:** Anthropic, OpenAI, xAI, OpenRouter, and Ollama locally, without a key, with a model that supports tools.
+
+**MCP servers:** in **Settings > MCP servers**, add a program or an address to give MOCHI new tools. For a team, tick the server in the profile of each agent that should use it. Anything sent requires approval.
 
 ## Development
 

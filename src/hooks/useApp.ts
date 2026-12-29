@@ -4,7 +4,7 @@ import { reduce, toSession, type Session } from "../services/session";
 import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Settings } from "../services/types";
 
 export type View = "chat" | "team" | "settings" | "journal";
-export type SettingsTab = "models" | "plugins" | "connectors" | "memory" | "general";
+export type SettingsTab = "models" | "plugins" | "connectors" | "mcp" | "memory" | "general";
 
 interface AppState {
   boot: Bootstrap | null;

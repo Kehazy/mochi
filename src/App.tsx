@@ -10,6 +10,7 @@ import { ChatPage } from "./pages/ChatPage";
 import { JournalPage } from "./pages/JournalPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TeamPage } from "./pages/TeamPage";
+import { api } from "./services/api";
 import { tr } from "./services/i18n";
 
 export function App() {
@@ -20,6 +21,14 @@ export function App() {
     void init();
     void initTeam();
   }, [init, initTeam]);
+
+  useEffect(() => {
+    const listening = api.onOpen(({ mission, id }) => {
+      if (mission) useApp.getState().show("team");
+      void (mission ? useTeam : useApp).getState().open(id);
+    });
+    return () => void listening.then((stop) => stop());
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

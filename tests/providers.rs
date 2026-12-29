@@ -20,7 +20,7 @@ async fn anthropic_requete() {
     assert_eq!(q.body["thinking"]["type"], "adaptive");
     assert_eq!(q.body["output_config"]["effort"], "high");
     assert!(q.body.get("temperature").is_none() && q.body.get("tool_choice").is_none());
-    assert_eq!(q.body["tools"].as_array().unwrap().len(), 20);
+    assert_eq!(q.body["tools"].as_array().unwrap().len(), 22);
     assert_eq!(q.body["messages"][0]["content"][1]["text"], "Bonjour");
 }
 

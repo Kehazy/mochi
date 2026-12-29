@@ -46,7 +46,7 @@ try {
   await until("interface en anglais", `document.documentElement.lang === "en"`);
   await has("Steps per task");
   await check("general");
-  for (const [tab, text] of [["AI models", "Reasoning effort"], ["Plugins", "Commands and diagnostics"], ["API connectors", "No connectors."], ["Memory", "No memories."]]) {
+  for (const [tab, text] of [["AI models", "Reasoning effort"], ["Plugins", "Commands and diagnostics"], ["API connectors", "No connectors."], ["MCP servers", "No MCP servers."], ["Memory", "No memories."]]) {
     await click(tab);
     await has(text);
     await check(tab.toLowerCase().replace(" ", "-"));

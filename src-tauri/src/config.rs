@@ -89,6 +89,44 @@ pub struct Connector {
     pub auth_prefix: String,
 }
 
+/// Serveur MCP déclaré par l'utilisateur : un programme lancé sur la machine, ou une adresse.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpServer {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    /// Commande à lancer, vide pour un serveur distant.
+    #[serde(default)]
+    pub command: String,
+    /// Adresse du serveur, vide pour un programme.
+    #[serde(default)]
+    pub url: String,
+    /// Variable d'environnement où le programme lit son secret.
+    #[serde(default)]
+    pub secret_env: String,
+}
+
+impl McpServer {
+    /// Le secret enregistré vaut pour cette destination seulement.
+    pub fn same_target(&self, other: &Self) -> bool {
+        (&self.id, &self.command, &self.url, &self.secret_env) == (&other.id, &other.command, &other.url, &other.secret_env)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() {
+            return Err(tr!("Un serveur MCP doit avoir un nom", "An MCP server must have a name").into());
+        }
+        let wrong = match (self.command.trim().is_empty(), self.url.trim().is_empty()) {
+            (false, true) => None,
+            (true, false) => check_base_url(&self.url).err(),
+            _ => Some(tr!("indiquez une commande ou une adresse", "give a command or an address").into()),
+        };
+        let env_ok = self.secret_env.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !self.secret_env.starts_with(|c: char| c.is_ascii_digit());
+        let wrong = wrong.or((!env_ok).then(|| tr!("nom de variable invalide", "invalid variable name").to_string()));
+        wrong.map_or(Ok(()), |e| Err(trf!("Serveur MCP {} : {e}", "MCP server {}: {e}", self.name)))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -106,10 +144,13 @@ pub struct Settings {
     pub search_engine: String,
     pub plugins: BTreeMap<String, PluginSettings>,
     pub connectors: Vec<Connector>,
+    pub mcp_servers: Vec<McpServer>,
     /// `dark` ou `light`.
     pub theme: String,
     /// `auto`, `fr` ou `en`.
     pub language: String,
+    /// Notification Windows quand MOCHI attend un accord ou a fini, hors du premier plan.
+    pub notifications: bool,
     pub team: TeamLimits,
 }
 
@@ -128,8 +169,10 @@ impl Default for Settings {
             search_engine: "duckduckgo".into(),
             plugins: BTreeMap::new(),
             connectors: vec![],
+            mcp_servers: vec![],
             theme: "dark".into(),
             language: "auto".into(),
+            notifications: true,
             team: TeamLimits::default(),
         }
     }
@@ -193,6 +236,13 @@ impl Settings {
             }
             check_base_url(&c.base_url).map_err(|e| trf!("Connecteur {} : {e}", "Connector {}: {e}", c.name))?;
         }
+        let mut names = std::collections::HashSet::new();
+        for m in &self.mcp_servers {
+            m.validate()?;
+            if !names.insert(crate::mcp::slug(&m.name)) {
+                return Err(trf!("Deux serveurs MCP ont un nom trop proche de « {} »", "Two MCP servers have a name too close to \"{}\"", m.name));
+            }
+        }
         Ok(())
     }
 }
@@ -211,6 +261,22 @@ fn check_base_url(raw: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn anciens_reglages_sans_notifications() {
+        let s: Settings = serde_json::from_str(r#"{"theme": "light"}"#).unwrap();
+        assert!(s.notifications && s.theme == "light");
+    }
+
+    #[test]
+    fn valide_les_serveurs_mcp() {
+        let server = |name: &str, command: &str, url: &str, env: &str| McpServer { id: name.into(), name: name.into(), enabled: true, command: command.into(), url: url.into(), secret_env: env.into() };
+        let ok = |list: Vec<McpServer>| Settings { mcp_servers: list, ..Default::default() }.validate().is_ok();
+        assert!(ok(vec![server("a", "npx -y x", "", "API_KEY"), server("b", "", "https://exemple.com/mcp", ""), server("c", "", "http://localhost:3000/mcp", "")]));
+        assert!(!ok(vec![server("a", "", "", "")]) && !ok(vec![server("a", "x", "https://b.fr", "")]));
+        assert!(!ok(vec![server("a", "", "http://exemple.com/mcp", "")]), "un secret circulerait en clair");
+        assert!(!ok(vec![server("a", "x", "", "A B")]) && !ok(vec![server("Mon é", "x", "", ""), server("mon è", "y", "", "")]));
+    }
 
     #[test]
     fn refuse_http_distant() {

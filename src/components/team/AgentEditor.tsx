@@ -24,6 +24,7 @@ const toolNames: Record<string, string> = {
   edit_file: tr("Modifier un fichier", "Edit a file"), move_file: tr("Déplacer un fichier", "Move a file"), delete_file: tr("Mettre à la corbeille", "Move to the recycle bin"), analyze_project: tr("Analyser un projet", "Analyze a project"),
   create_project: tr("Créer un projet", "Create a project"), project_tasks: tr("Tâches du projet", "Project tasks"), run_command: tr("Exécuter une commande", "Run a command"), diagnose: tr("Compiler, tester, lint", "Build, test, lint"),
   web_search: tr("Recherche web", "Web search"), fetch_url: tr("Lire une page web", "Read a web page"), http_request: tr("Appeler une API", "Call an API"),
+  open_url: tr("Ouvrir un site", "Open a website"), open_app: tr("Ouvrir une application", "Open an application"),
 };
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -212,6 +213,22 @@ export function AgentEditor({ agent }: { agent: Profile }) {
                   </div>
                 </div>
               ))}
+              {boot!.settings.mcp_servers.length > 0 && (
+                <div>
+                  <p className="mb-1 text-[13px] text-muted">{tr("Serveurs MCP", "MCP servers")}</p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    {boot!.settings.mcp_servers.map((m) => {
+                      const key = `mcp:${m.id}`;
+                      return (
+                        <label key={key} className="flex cursor-pointer items-center gap-2.5 py-0.5">
+                          <input type="checkbox" className="size-4 accent-(--accent)" checked={p.tools.includes(key)} onChange={(e) => set("tools", e.target.checked ? [...p.tools, key] : p.tools.filter((x) => x !== key))} />
+                          <span className="min-w-0 truncate">{m.name}{!m.enabled && tr(", désactivé", ", disabled")}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </fieldset>
           <Field

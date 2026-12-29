@@ -7,7 +7,7 @@
 use std::{collections::VecDeque, path::Path, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
-    process::Command,
+    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command},
     sync::mpsc,
 };
 use tokio_util::sync::CancellationToken;
@@ -53,6 +53,53 @@ pub fn blocked_reason(command: &str) -> Option<&'static str> {
         .collect()
     });
     RULES.iter().find(|(r, _)| r.is_match(command)).map(|(_, why)| tr!(why.0, why.1))
+}
+
+fn filtered_env(cmd: &mut Command) {
+    cmd.env_clear();
+    for (k, v) in std::env::vars_os() {
+        if ENV_ALLOWED.contains(&k.to_string_lossy().to_uppercase().as_str()) {
+            cmd.env(k, v);
+        }
+    }
+}
+
+/// Programme qui reste ouvert, comme un serveur MCP. Il s'arrête, avec ses descendants, quand cette valeur disparaît.
+pub struct Server {
+    _child: Child,
+    #[cfg(windows)]
+    _job: job::Job,
+}
+
+/// Lance une commande écrite par l'utilisateur dans les réglages. Seul `secret` s'ajoute aux variables filtrées.
+pub fn serve(command: &str, secret: Option<(&str, &str)>) -> Result<(Server, ChildStdin, ChildStdout, ChildStderr), String> {
+    #[cfg(windows)]
+    let mut cmd = {
+        use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, CREATE_SUSPENDED};
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
+        // `npx` et la plupart des lanceurs sont des scripts .cmd : seul cmd.exe sait les lancer.
+        let mut c = Command::new(format!("{root}\\System32\\cmd.exe"));
+        c.raw_arg(format!("/D /S /C \"{command}\"")).creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut cmd = shell(command);
+    filtered_env(&mut cmd);
+    cmd.envs(secret);
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        cmd.current_dir(home);
+    }
+    let failed = |e: std::io::Error| trf!("Programme non démarré : {e}", "Program not started: {e}");
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().map_err(failed)?;
+    #[cfg(windows)]
+    let job = job::Job::attach_and_resume(child.raw_handle().ok_or(tr!("Processus déjà terminé", "Process already finished"))?.cast()).map_err(failed)?;
+    let (stdin, stdout, stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let server = Server {
+        _child: child,
+        #[cfg(windows)]
+        _job: job,
+    };
+    Ok((server, stdin, stdout, stderr))
 }
 
 #[cfg(windows)]
@@ -190,12 +237,8 @@ pub async fn run(
     on_output: &(dyn Fn(String) + Send + Sync),
 ) -> Result<Outcome, String> {
     let mut cmd = shell(command);
-    cmd.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).env_clear();
-    for (k, v) in std::env::vars_os() {
-        if ENV_ALLOWED.contains(&k.to_string_lossy().to_uppercase().as_str()) {
-            cmd.env(k, v);
-        }
-    }
+    cmd.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    filtered_env(&mut cmd);
     cmd.env("NO_COLOR", "1").env("CI", "true");
     let mut child = cmd.spawn().map_err(|e| trf!("Commande non démarrée : {e}", "Command not started: {e}"))?;
 

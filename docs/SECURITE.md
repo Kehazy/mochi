@@ -7,12 +7,15 @@
 - **Confirmations** : aperçu exact avant l'action. Un fichier modifié entre l'aperçu et l'accord n'est pas écrasé.
 - **Web** : adresses locales et privées refusées, même après redirection ou résolution DNS. Une adresse qui ne vient ni de l'utilisateur ni d'une recherche demande un accord, car elle pourrait transporter des données.
 - **Connecteurs** : le secret n'est envoyé qu'à l'adresse déclarée. Changer l'adresse supprime le secret.
+- **Serveurs MCP** : seul l'utilisateur en ajoute, dans les réglages. Un outil que le serveur n'annonce pas en lecture seule demande un accord à chaque appel, avec le contenu exact, même en mode automatique. Le secret est donné au serveur, jamais au modèle. Un appel n'est jamais relancé automatiquement.
+- **Ordinateur** : seules des adresses http(s) et des applications du menu Démarrer peuvent être ouvertes, sans argument. L'agent ne voit pas l'écran et n'agit pas dans ce qu'il ouvre.
+- **Notifications** : elles affichent l'intitulé de l'action ou le titre de la tâche, secrets masqués. Elles se désactivent dans Paramètres > Général.
 - **Interface** : politique de contenu stricte, aucune image distante, aucun accès direct au système.
 
 | Risque | Exemples | Standard | Automatique |
 | --- | --- | --- | --- |
 | Sûr | lire, chercher, planifier | sans demande | sans demande |
-| Sensible | écrire, exécuter, lire une API, mémoriser | demande | sans demande |
+| Sensible | écrire, exécuter, lire une API, mémoriser, ouvrir un site ou une application | demande | sans demande |
 | Critique | supprimer, lire ou déplacer un `.env`, toucher à `.git`, POST, changer de dossier | demande | demande |
 
 « Autoriser pour la tâche » vaut pour les écritures dans le dossier, ou pour une commande identique, jusqu'à la fin de la tâche.
@@ -25,6 +28,8 @@
 
 ## Limites à connaître
 
+- **Un serveur MCP lancé par une commande a vos droits Windows** et démarre dès qu'une tâche commence. MOCHI croit ce que le serveur annonce : un serveur malveillant peut prétendre qu'un outil ne fait que lire. N'ajouter que des serveurs de confiance.
+- Les serveurs MCP qui exigent une connexion OAuth ne sont pas pris en charge : il faut un jeton.
 - **Les commandes ne sont pas dans un bac à sable.** Elles tournent dans un groupe de processus limité (256 processus, 8 Go, durée maximale, environnement filtré) et tout est tué à l'arrêt. Mais elles gardent les droits Windows de l'utilisateur : une commande autorisée peut lire et modifier des fichiers hors du dossier de travail et accéder au réseau. Lancer les tests ou la compilation d'un projet exécute aussi le code de ce projet.
 - La liste de commandes bloquées évite des accidents. Elle ne résiste pas à une commande conçue pour la contourner : relire avant d'autoriser.
 - Un message d'un agent à un autre peut transporter une instruction piégée lue ailleurs. Les outils et confirmations de chaque agent restent la limite.

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
-  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, Memory, Mission, MissionView, Profile, Run,
+  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, McpTool, Memory, Mission, MissionView, Profile, Run,
   Settings, Task, TeamLimits, TeamMemory, TeamOverview,
 } from "./types";
 
@@ -9,6 +9,7 @@ export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   saveSettings: (settings: Settings) => invoke<Bootstrap>("save_settings", { settings }),
   setSecret: (name: string, value: string) => invoke<Bootstrap>("set_secret", { name, value }),
+  testMcp: (id: string) => invoke<McpTool[]>("test_mcp", { id }),
   listModels: (provider: string) => invoke<{ id: string; name: string }[]>("list_models", { provider }),
 
   conversations: (query: string) => invoke<Conversation[]>("list_conversations", { query }),
@@ -51,5 +52,7 @@ export const api = {
 
   actions: () => invoke<Action[]>("list_actions"),
   openLink: (url: string) => invoke<void>("open_link", { url }),
+  /** Clic sur une notification Windows. */
+  onOpen: (handler: (target: { mission: boolean; id: string }) => void) => listen<{ mission: boolean; id: string }>("open", (e) => handler(e.payload)),
   onEvent: (handler: (e: Envelope) => void) => listen<Envelope>("agent", (e) => handler(e.payload)),
 };

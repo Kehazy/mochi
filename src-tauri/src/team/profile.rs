@@ -21,7 +21,7 @@ pub struct Profile {
     pub provider: String,
     /// Vide : modèle choisi pour ce fournisseur dans les réglages généraux.
     pub model: String,
-    /// Outils autorisés, par nom.
+    /// Outils autorisés, par nom. `mcp:<id>` autorise un serveur MCP entier.
     pub tools: Vec<String>,
     /// Confirmations demandées pour cet agent.
     pub policy: PluginPolicy,
@@ -131,7 +131,7 @@ impl Profile {
             return Err(tr!("La couleur doit être au format #rrggbb.", "The color must use the #rrggbb format.").into());
         }
         let known = assignable_tools();
-        if let Some(t) = self.tools.iter().find(|t| !known.contains(t.as_str())) {
+        if let Some(t) = self.tools.iter().find(|t| !known.contains(t.as_str()) && !t.starts_with("mcp:")) {
             return Err(trf!("Outil inconnu : {t}", "Unknown tool: {t}"));
         }
         if self.manager && !self.enabled {

@@ -8,6 +8,7 @@ src-tauri/src/
   planner/           Plan, priorités, avancement
   executor/          Contrôle, confirmation, exécution, journal
   memory/            SQLite
+  mcp.rs             Serveurs MCP ajoutés par l'utilisateur (kit officiel `rmcp`)
   tools/             Outils, regroupés en plugins
   providers/         Anthropic, OpenAI, xAI, OpenRouter, Ollama
   security/          Chemins, secrets, confirmations, processus, réseau

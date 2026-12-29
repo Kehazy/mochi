@@ -1,5 +1,5 @@
 import {
-  Ban, Brain, Check, ChevronRight, CircleSlash, FilePen, FileText, Folder, Globe, ListTodo, LoaderCircle, Plug, Search,
+  AppWindow, Ban, Brain, Check, ChevronRight, CircleSlash, ExternalLink, FilePen, FileText, Folder, Globe, ListTodo, LoaderCircle, Plug, Search,
   Stethoscope, Terminal, Trash2, X, type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { tr } from "../services/i18n";
 const icons: Record<string, LucideIcon> = {
   update_plan: ListTodo, set_workspace: Folder, list_dir: Folder, read_file: FileText, search_files: Search, write_file: FilePen,
   edit_file: FilePen, move_file: FilePen, delete_file: Trash2, analyze_project: Search, create_project: Folder, project_tasks: ListTodo,
-  run_command: Terminal, diagnose: Stethoscope, web_search: Globe, fetch_url: Globe, http_request: Plug, remember: Brain, recall: Brain, forget: Brain,
+  run_command: Terminal, diagnose: Stethoscope, web_search: Globe, fetch_url: Globe, http_request: Plug, open_url: ExternalLink, open_app: AppWindow, remember: Brain, recall: Brain, forget: Brain,
 };
 
 const states = {
@@ -27,7 +27,7 @@ const decisions = {
 
 export function ActionItem({ action, live }: { action: Action; live?: string }) {
   const [open, setOpen] = useState(false);
-  const Icon = icons[action.tool] ?? Terminal;
+  const Icon = icons[action.tool] ?? (action.tool.startsWith("mcp__") ? Plug : Terminal);
   const state = states[action.status];
   const output = live ?? action.output;
   const code = "selectable max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-line bg-bg p-3 font-mono text-[12.5px] leading-relaxed";

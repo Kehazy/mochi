@@ -6,6 +6,7 @@ use crate::{
     error::{AppError, Result},
     events::{AgentEvent, EventSink},
     executor::{Executor, RunState},
+    mcp::Hub,
     memory::{now, MessageRow, RunRow, Store},
     providers::{self, Block, ChatRequest, Completion, Delta, ProviderError, Role, StopReason, ToolSpec, Usage},
     security::{
@@ -28,6 +29,7 @@ const MAX_SAME_FAILURE: u32 = 2;
 
 pub struct Agent {
     pub(crate) exec: Executor,
+    pub(crate) mcp: Hub,
     http: reqwest::Client,
     active: Mutex<HashMap<String, CancellationToken>>,
 }
@@ -58,6 +60,7 @@ impl Agent {
     pub fn new(store: Arc<Store>, secrets: Arc<dyn SecretStore>, approvals: Arc<Approvals>, sink: Arc<dyn EventSink>) -> Arc<Self> {
         Arc::new(Self {
             exec: Executor { store, secrets, approvals, sink },
+            mcp: Hub::default(),
             http: providers::http_client(),
             active: Mutex::default(),
         })
@@ -145,6 +148,7 @@ impl Agent {
                 known_urls: Arc::new(Mutex::new(known)),
                 system: brain::system_prompt().into(),
                 team: None,
+                mcp: Default::default(),
             };
             Ok((run, message, state))
         })();
@@ -201,7 +205,35 @@ impl Agent {
         Ok(())
     }
 
+    /// Outils des serveurs MCP auxquels cette tâche a droit. Un serveur en panne est signalé, sans arrêter la tâche.
+    async fn mcp_tools(&self, run: &RunState, settings: &Settings) -> Vec<Arc<dyn tools::Tool>> {
+        if !settings.plugin("mcp").enabled {
+            return vec![];
+        }
+        let allowed = |id: &str| run.team.as_ref().is_none_or(|t| t.tools.allowed.iter().any(|a| a.strip_prefix("mcp:") == Some(id)));
+        let servers = settings.mcp_servers.iter().filter(|s| s.enabled && allowed(&s.id));
+        let connecting = servers.map(|s| async move {
+            let found = match self.exec.secrets.get(&format!("mcp:{}", s.id)) {
+                Ok(secret) => self.mcp.tools(s, secret).await,
+                Err(e) => Err(e),
+            };
+            found.unwrap_or_else(|e| {
+                self.exec.emit(&run.conversation_id, AgentEvent::Notice { text: trf!("Serveur MCP « {} » indisponible : {e}", "MCP server \"{}\" unavailable: {e}", s.name) });
+                vec![]
+            })
+        });
+        futures_util::future::join_all(connecting).await.into_iter().flatten().collect()
+    }
+
     pub(crate) async fn drive(&self, run: &RunState, settings: &Settings, usage: &mut Usage) -> End {
+        if run.mcp.get().is_none() {
+            let found = tokio::select! {
+                biased;
+                _ = run.cancel.cancelled() => return End::Cancelled,
+                t = self.mcp_tools(run, settings) => t,
+            };
+            let _ = run.mcp.set(found);
+        }
         match self.steps(run, settings, usage).await {
             Ok(end) | Err(end) => end,
         }

@@ -9,6 +9,22 @@ export interface Connector {
   auth_prefix: string;
 }
 
+export interface McpServer {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Commande à lancer, vide pour un serveur distant. */
+  command: string;
+  url: string;
+  secret_env: string;
+}
+
+export interface McpTool {
+  name: string;
+  description: string;
+  read_only: boolean;
+}
+
 export interface Settings {
   provider: string;
   models: Record<string, string>;
@@ -22,8 +38,10 @@ export interface Settings {
   search_engine: "duckduckgo" | "brave" | "tavily";
   plugins: Record<string, { enabled: boolean; policy: Policy }>;
   connectors: Connector[];
+  mcp_servers: McpServer[];
   theme: "dark" | "light";
   language: "auto" | "fr" | "en";
+  notifications: boolean;
   team: TeamLimits;
 }
 
@@ -111,7 +129,9 @@ export type Effect =
   | { kind: "file_deleted"; path: string }
   | { kind: "file_moved"; from: string; to: string }
   | { kind: "command"; command: string; exit_code: number | null }
-  | { kind: "http_sent"; method: string; url: string; status: number };
+  | { kind: "http_sent"; method: string; url: string; status: number }
+  | { kind: "opened"; target: string }
+  | { kind: "mcp"; server: string; tool: string };
 
 export interface Action {
   id: string;

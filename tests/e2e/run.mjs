@@ -79,11 +79,24 @@ try {
   await shot("08-journal");
 
   await click("Paramètres");
-  for (const [tab, text, file] of [["Plugins", "Commandes et diagnostics", "09-plugins"], ["Connecteurs API", "Aucun connecteur.", "10-connecteurs"], ["Mémoire", "Aucun souvenir.", "11-memoire"], ["Général", "Étapes par tâche", "12-general"]]) {
+  for (const [tab, text, file] of [["Plugins", "Commandes et diagnostics", "09-plugins"], ["Connecteurs API", "Aucun connecteur.", "10-connecteurs"], ["Serveurs MCP", "Aucun serveur MCP.", "10b-mcp"], ["Mémoire", "Aucun souvenir.", "11-memoire"], ["Général", "Notifications Windows", "12-general"]]) {
     await click(tab);
     await has(text);
     await shot(file);
   }
+  await click("Serveurs MCP");
+  await click("Ajouter un serveur MCP");
+  await cdp("Input.insertText", { text: "Messagerie" });
+  await run(`document.querySelector('input[placeholder="npx -y nom-du-serveur"]').focus()`);
+  await cdp("Input.insertText", { text: `node "${path.resolve("tests/common/serveur-mcp.mjs")}" nouveau` });
+  await click("Ajouter");
+  await click("Tester le serveur");
+  await has("Connecté, 2 outils.");
+  await has("accord à chaque fois");
+  await shot("10c-mcp-teste");
+  await click("Supprimer Messagerie");
+  await has("Aucun serveur MCP.");
+  console.log("ok  serveur MCP : ajout, test et suppression");
   await click("Mémoire");
   await type("Nouveau souvenir", "Je préfère TypeScript");
   await key("Enter", 13);

@@ -4,7 +4,7 @@ import { ModelPicker } from "../components/ModelPicker";
 import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui";
 import { useApp, type SettingsTab } from "../hooks/useApp";
 import { api } from "../services/api";
-import type { Connector, Memory, Policy, ProviderInfo, Settings } from "../services/types";
+import type { Connector, McpServer, McpTool, Memory, Policy, ProviderInfo, Settings } from "../services/types";
 import { tr } from "../services/i18n";
 
 /** Champ enregistré quand on le quitte ou sur Entrée. */
@@ -222,6 +222,102 @@ function Connectors() {
   );
 }
 
+function McpCard({ server }: { server: McpServer }) {
+  const { boot, saveSettings } = useApp();
+  const list = boot!.settings.mcp_servers;
+  const [test, setTest] = useState<{ busy: boolean; error: string; tools: McpTool[] | null }>({ busy: false, error: "", tools: null });
+  const check = async () => {
+    setTest({ busy: true, error: "", tools: null });
+    try {
+      setTest({ busy: false, error: "", tools: await api.testMcp(server.id) });
+    } catch (e) {
+      setTest({ busy: false, error: String(e), tools: null });
+    }
+  };
+  return (
+    <section className="rounded-2xl border border-line p-5">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold">{server.name}</h3>
+          <p className="selectable break-all font-mono text-[13px] text-muted">{server.command || server.url}</p>
+        </div>
+        <Switch checked={server.enabled} label={tr(`Activer ${server.name}`, `Enable ${server.name}`)} onChange={(enabled) => void saveSettings({ mcp_servers: list.map((m) => (m.id === server.id ? { ...m, enabled } : m)) })} />
+        <IconButton label={tr(`Supprimer ${server.name}`, `Delete ${server.name}`)} onClick={() => void saveSettings({ mcp_servers: list.filter((m) => m.id !== server.id) })}><Trash2 size={16} /></IconButton>
+      </div>
+      {(server.url || server.secret_env) && <div className="mt-4 max-w-md"><SecretField name={`mcp:${server.id}`} label={tr(`Secret de ${server.name}`, `Secret for ${server.name}`)} /></div>}
+      <div className="mt-4 flex items-center gap-3">
+        <Button disabled={test.busy || !server.enabled} onClick={() => void check()}>
+          {test.busy && <LoaderCircle size={15} className="animate-spin" />} {tr("Tester le serveur", "Test server")}
+        </Button>
+        {test.tools && <span role="status" className="text-[13px] text-ok">{tr(`Connecté, ${test.tools.length} outil${test.tools.length > 1 ? "s" : ""}.`, `Connected, ${test.tools.length} tool${test.tools.length === 1 ? "" : "s"}.`)}</span>}
+      </div>
+      {test.error && <p role="status" className="selectable mt-3 whitespace-pre-wrap break-words text-[13px] text-danger">{test.error}</p>}
+      {test.tools && test.tools.length > 0 && (
+        <ul className="mt-3 max-h-60 space-y-1 overflow-y-auto text-[13px]">
+          {test.tools.map((t) => (
+            <li key={t.name} className="flex gap-3" title={t.description}>
+              <span className="selectable min-w-0 flex-1 truncate font-mono">{t.name}</span>
+              <span className={t.read_only ? "text-muted" : "text-warn"}>{t.read_only ? tr("lecture", "read") : tr("accord à chaque fois", "approval every time")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Mcp() {
+  const { boot, saveSettings } = useApp();
+  const list = boot!.settings.mcp_servers;
+  const [remote, setRemote] = useState(false);
+  const empty = { name: "", command: "", url: "", secret_env: "" };
+  const [draft, setDraft] = useState<typeof empty | null>(null);
+  const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => d && { ...d, [k]: e.target.value });
+  return (
+    <>
+      <p className="mb-5 max-w-prose text-muted">{tr("Un serveur MCP donne de nouveaux outils à MOCHI : messagerie, agenda, notes… Tout ce qui peut envoyer ou modifier demande votre accord à chaque fois. N'ajoutez que des serveurs de confiance.", "An MCP server gives MOCHI new tools: messaging, calendar, notes… Anything that may send or change something asks for your approval every time. Only add servers you trust.")}</p>
+      <div className="space-y-4">
+        {list.map((m) => <McpCard key={m.id} server={m} />)}
+        {!list.length && !draft && <p className="text-muted">{tr("Aucun serveur MCP.", "No MCP servers.")}</p>}
+        {draft ? (
+          <form
+            className="grid grid-cols-2 gap-4 rounded-2xl border border-line bg-panel p-5"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const target = remote ? { command: "", url: draft.url.trim(), secret_env: "" } : { command: draft.command.trim(), url: "", secret_env: draft.secret_env.trim() };
+              if (await saveSettings({ mcp_servers: [...list, { id: crypto.randomUUID(), name: draft.name.trim(), enabled: true, ...target }] })) setDraft(null);
+            }}
+          >
+            <label className="space-y-1.5"><span className="text-muted">{tr("Nom du serveur", "Server name")}</span><Input autoFocus required value={draft.name} onChange={set("name")} /></label>
+            <label className="space-y-1.5">
+              <span className="text-muted">{tr("Type", "Type")}</span>
+              <Select value={remote ? "url" : "command"} onChange={(e) => setRemote(e.target.value === "url")}>
+                <option value="command">{tr("Programme sur ce PC", "Program on this PC")}</option>
+                <option value="url">{tr("Adresse web", "Web address")}</option>
+              </Select>
+            </label>
+            {remote ? (
+              <label className="col-span-2 space-y-1.5"><span className="text-muted">{tr("Adresse du serveur", "Server address")}</span><Input required value={draft.url} onChange={set("url")} placeholder="https://exemple.com/mcp" /></label>
+            ) : (
+              <>
+                <label className="col-span-2 space-y-1.5"><span className="text-muted">{tr("Commande", "Command")}</span><Input required value={draft.command} onChange={set("command")} placeholder="npx -y nom-du-serveur" /></label>
+                <label className="col-span-2 space-y-1.5"><span className="text-muted">{tr("Variable du secret, si la documentation du serveur en demande une", "Secret variable, if the server's documentation asks for one")}</span><Input value={draft.secret_env} onChange={set("secret_env")} placeholder="API_TOKEN" /></label>
+                <p className="col-span-2 text-[13px] text-warn">{tr("Cette commande lance un programme avec vos droits Windows, dès qu'une tâche commence.", "This command runs a program with your Windows permissions, as soon as a task starts.")}</p>
+              </>
+            )}
+            <div className="col-span-2 flex justify-end gap-2">
+              <Button onClick={() => setDraft(null)}>{tr("Annuler", "Cancel")}</Button>
+              <Button type="submit" tone="primary">{tr("Ajouter", "Add")}</Button>
+            </div>
+          </form>
+        ) : (
+          <Button onClick={() => setDraft(empty)}><Plus size={16} /> {tr("Ajouter un serveur MCP", "Add an MCP server")}</Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 const kinds = { preference: tr("Préférence", "Preference"), fact: tr("Fait", "Fact"), project: tr("Projet", "Project") };
 
 function MemoryTab() {
@@ -285,6 +381,9 @@ function General() {
           <option value="light">{tr("Clair", "Light")}</option>
         </Select>
       </Row>
+      <Row title={tr("Notifications Windows", "Windows notifications")} hint={tr("Quand MOCHI attend votre accord ou a terminé, si sa fenêtre n'est pas au premier plan.", "When MOCHI needs your approval or has finished, if its window is not in front.")}>
+        <Switch checked={boot!.settings.notifications} label={tr("Notifications Windows", "Windows notifications")} onChange={(notifications) => void saveSettings({ notifications })} />
+      </Row>
       <Row title={tr("Étapes par tâche", "Steps per task")} hint={tr("Nombre maximal d'échanges avec le modèle avant une pause.", "Maximum number of exchanges with the model before a pause.")}><NumberInput name="max_steps" label={tr("Étapes par tâche", "Steps per task")} /></Row>
       <Row title={tr("Durée maximale d'une commande", "Maximum command duration")} hint={tr("En secondes. La commande et ses processus sont ensuite arrêtés.", "In seconds. The command and its processes are then stopped.")}><NumberInput name="command_timeout_secs" label={tr("Durée maximale d'une commande", "Maximum command duration")} /></Row>
       <Row title={tr("Taille de la conversation envoyée", "Size of the conversation sent")} hint={tr("En jetons, pour les modèles en ligne. Au-delà, les anciens résultats sont allégés. À réduire si votre modèle accepte moins.", "In tokens, for online models. Beyond this, old results are trimmed. Lower it if your model accepts less.")}><NumberInput name="context_tokens" label={tr("Taille de la conversation envoyée", "Size of the conversation sent")} /></Row>
@@ -297,6 +396,7 @@ const tabs: { id: SettingsTab; name: string; view: () => React.ReactNode }[] = [
   { id: "models", name: tr("Modèles IA", "AI models"), view: () => <Models /> },
   { id: "plugins", name: "Plugins", view: () => <Plugins /> },
   { id: "connectors", name: tr("Connecteurs API", "API connectors"), view: () => <Connectors /> },
+  { id: "mcp", name: tr("Serveurs MCP", "MCP servers"), view: () => <Mcp /> },
   { id: "memory", name: tr("Mémoire", "Memory"), view: () => <MemoryTab /> },
   { id: "general", name: tr("Général", "General"), view: () => <General /> },
 ];

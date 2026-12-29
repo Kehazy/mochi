@@ -438,6 +438,30 @@ async fn une_adresse_donnee_en_pleine_mission_est_connue() {
     assert_eq!(risks, ["safe", "sensitive"]);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn un_agent_n_a_que_ses_serveurs_mcp() {
+    let mut o = office(
+        |t| match t.who {
+            "Manager" if t.got("Mission confiée") => create(&[task("a", "Research", &[]), task("b", "Analyst", &[])]),
+            "Manager" if t.knows("[Tâche T1 terminée]") && t.knows("[Tâche T2 terminée]") => finish("ok"),
+            "Research" if t.got("[Tâche T1") => done("T1", "fait"),
+            "Analyst" if t.got("[Tâche T2") => done("T2", "fait"),
+            _ => quiet(),
+        },
+        |s| {
+            let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/common/serveur-mcp.mjs");
+            s.mcp_servers.push(mochi_lib::config::McpServer { id: "m".into(), name: "Messagerie".into(), enabled: true, command: format!("node \"{}\" nouveau", script.display()), url: String::new(), secret_env: String::new() });
+        },
+    )
+    .await;
+    let mut research = o.agent("Research");
+    research.tools.push("mcp:m".into());
+    o.team.save_agent(research).unwrap();
+    assert_eq!(o.run().await.status, "completed");
+    let has = |name: &str| o.mock.requests.lock().unwrap().iter().find(|r| who(&r.body) == name).unwrap().body["tools"].to_string().contains("mcp__messagerie__send_message");
+    assert!(has("Research") && !has("Analyst") && !has("Manager"));
+}
+
 // 5 et 6. Attribution, dépendances et parallélisme
 #[tokio::test(flavor = "multi_thread")]
 async fn taches_independantes_en_parallele() {

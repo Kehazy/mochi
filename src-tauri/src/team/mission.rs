@@ -844,6 +844,7 @@ impl Live {
                 guard: Arc::new(AgentFiles { shared: self.files.clone(), agent: me.name.clone() }),
                 hooks: seat,
             }),
+            mcp: Default::default(),
         })
     }
 
