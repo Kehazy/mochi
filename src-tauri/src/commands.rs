@@ -6,7 +6,7 @@ use crate::{
     error::{AppError, Result},
     mcp::RemoteTool,
     memory::{ActionRow, Conversation, Memory, MessageRow, ProjectTask, RunRow, Store},
-    providers::ModelInfo,
+    providers::{ModelInfo, Picture},
     security::{
         approval::{Approvals, Decision, PendingApproval},
         paths,
@@ -241,8 +241,8 @@ pub async fn set_workspace(state: App<'_>, id: String, path: Option<String>) -> 
 }
 
 #[tauri::command]
-pub async fn send_message(state: App<'_>, id: String, text: String) -> Result<RunRow> {
-    state.agent.start(&id, &text)
+pub async fn send_message(state: App<'_>, id: String, text: String, images: Vec<Picture>) -> Result<RunRow> {
+    state.agent.start_with(&id, &text, images)
 }
 
 #[tauri::command]

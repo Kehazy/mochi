@@ -35,5 +35,5 @@
 - Un message d'un agent à un autre peut transporter une instruction piégée lue ailleurs. Les outils et confirmations de chaque agent restent la limite.
 - Les fichiers modifiés par une commande ne sont pas versionnés.
 - Une page ou un fichier peut contenir des instructions piégées. La consigne demande de les ignorer, mais la vraie protection reste la confirmation. Le mode automatique la retire.
-- Le contenu lu par l'agent est envoyé au fournisseur choisi. Avec Ollama, il reste sur la machine.
+- Le contenu lu par l'agent et les images jointes sont envoyés au fournisseur choisi. Les métadonnées des images (lieu, appareil) sont retirées. Avec Ollama, il reste sur la machine.
 - La base (`%LOCALAPPDATA%\app.mochi.desktop\mochi.db`) contient les conversations et le journal en clair.

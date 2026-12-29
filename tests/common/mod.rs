@@ -219,8 +219,13 @@ pub async fn rig(replies: Vec<Reply>, tweak: impl FnOnce(&mut Settings)) -> Rig 
 
 impl Rig {
     /// Envoie un message et répond aux demandes avec `decide`, jusqu'à la fin de la tâche.
-    pub async fn go(&mut self, text: &str, mut decide: impl FnMut(&PendingApproval) -> Option<Decision>) -> Finished {
+    pub async fn go(&mut self, text: &str, decide: impl FnMut(&PendingApproval) -> Option<Decision>) -> Finished {
         self.agent.start(&self.conv, text).unwrap();
+        self.wait(decide).await
+    }
+
+    /// Répond aux demandes d'une tâche déjà lancée, jusqu'à sa fin.
+    pub async fn wait(&mut self, mut decide: impl FnMut(&PendingApproval) -> Option<Decision>) -> Finished {
         let (mut asked, mut events) = (vec![], vec![]);
         loop {
             let e = tokio::time::timeout(Duration::from_secs(60), self.events.recv()).await.expect("tâche bloquée").unwrap();

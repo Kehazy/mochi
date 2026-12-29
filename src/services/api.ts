@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
-  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, McpTool, Memory, Mission, MissionView, Profile, Run,
+  Action, ArtifactInfo, Bootstrap, Conversation, Decision, Detail, Envelope, FileVersion, McpTool, Memory, Mission, MissionView, Picture, Profile, Run,
   Settings, Task, TeamLimits, TeamMemory, TeamOverview,
 } from "./types";
 
@@ -20,7 +20,7 @@ export const api = {
   pickFolder: () => invoke<string | null>("pick_folder"),
   setWorkspace: (id: string, path: string | null) => invoke<string | null>("set_workspace", { id, path }),
 
-  send: (id: string, text: string) => invoke<Run>("send_message", { id, text }),
+  send: (id: string, text: string, images: Picture[]) => invoke<Run>("send_message", { id, text, images }),
   stop: (id: string) => invoke<boolean>("stop_run", { id }),
   resolve: (id: string, decision: Decision) => invoke<boolean>("resolve_approval", { id, decision }),
 

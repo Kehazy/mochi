@@ -64,6 +64,7 @@ trash = "5"
 scraper = "0.23"
 url = "2"
 dunce = "1"
+base64 = "0.22"
 rmcp = { version = "3.17", default-features = false, features = ["client", "transport-async-rw", "transport-streamable-http-client-reqwest", "reqwest-native-tls"] }
 
 [target.'cfg(windows)'.dependencies]

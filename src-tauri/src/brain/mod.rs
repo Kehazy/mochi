@@ -76,7 +76,15 @@ fn elide_block(b: &Block) -> Block {
             }
             Block::ToolUse { id: id.clone(), name: name.clone(), input }
         }
+        Block::Image(_) => Block::Context { text: tr!("[image retirée pour alléger la conversation]", "[image removed to lighten the conversation]").into() },
         other => other.clone(),
+    }
+}
+
+/// Pour un modèle qui ne lit pas les images : il doit savoir qu'il ne les a pas reçues.
+pub fn without_images(messages: &mut [Message]) {
+    for b in messages.iter_mut().flat_map(|m| m.blocks.iter_mut()).filter(|b| matches!(b, Block::Image(_))) {
+        *b = Block::Context { text: tr!("[image non transmise : ce modèle ne lit pas les images. Dis-le à l'utilisateur.]", "[image not sent: this model does not read images. Tell the user.]").into() };
     }
 }
 
@@ -189,6 +197,8 @@ pub fn estimate(messages: &[Message]) -> usize {
         .flat_map(|m| m.blocks.iter())
         .map(|b| match b {
             Block::Text { text } | Block::Context { text } => text.len(),
+            // Une image coûte selon sa taille en pixels, pas selon le poids du fichier : environ 1 600 jetons au plus.
+            Block::Image(_) => 4800,
             Block::Opaque { raw, .. } => raw.to_string().len(),
             Block::ToolUse { input, .. } => input.to_string().len() + 60,
             Block::ToolResult { content, .. } => content.len() + 60,
@@ -328,6 +338,18 @@ mod tests {
         }
         // Le texte de l'agent n'est pas une demande de l'utilisateur.
         assert!(!head.contains("texte de l'agent"));
+    }
+
+    #[test]
+    fn une_image_ancienne_est_allegee() {
+        let image = Block::Image(crate::providers::Picture { media_type: "image/png".into(), data: "A".repeat(900_000) });
+        let mut rows = vec![row(1, Role::User, vec![image.clone(), Block::Text { text: "décris".into() }])];
+        rows.extend(turn(2, 10));
+        let whole = prepare(&rows, Compaction::default());
+        assert_eq!(whole[0].blocks[0], image);
+        assert!(estimate(&whole) < 3_000, "le poids du fichier ne compte pas");
+        let light = prepare(&rows, Compaction { elide_upto: 2, ..Default::default() });
+        assert!(light[0].joined_text().contains("[image retirée") && light[0].joined_text().contains("décris"));
     }
 
     #[test]

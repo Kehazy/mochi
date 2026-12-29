@@ -25,10 +25,14 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
             })
             .collect();
         let text = m.joined_text();
-        if text.is_empty() && calls.is_empty() {
+        let images: Vec<&str> = m.pictures().map(|p| p.data.as_str()).collect();
+        if text.is_empty() && calls.is_empty() && images.is_empty() {
             continue;
         }
         let mut msg = json!({"role": m.role, "content": text});
+        if !images.is_empty() {
+            msg["images"] = json!(images);
+        }
         if !calls.is_empty() {
             msg["tool_calls"] = json!(calls);
         }

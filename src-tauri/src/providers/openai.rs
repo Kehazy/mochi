@@ -20,6 +20,7 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
                         input.push(json!({"role": m.role, "content": text}));
                     }
                 }
+                Block::Image(p) => input.push(json!({"role": m.role, "content": [{"type": "input_image", "image_url": p.url()}]})),
                 Block::Opaque { provider, raw, .. } => {
                     if provider == "openai" {
                         input.push(raw.clone());

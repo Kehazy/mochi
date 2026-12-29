@@ -21,11 +21,45 @@ pub enum Role {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Picture {
+    pub media_type: String,
+    pub data: String,
+}
+
+impl Picture {
+    const MAX_BYTES: usize = 4_000_000;
+
+    /// Vérifie le contenu réel : une image refusée par le fournisseur bloquerait la conversation.
+    pub fn validate(&self) -> Result<(), String> {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(&self.data).unwrap_or_default();
+        let ok = match self.media_type.as_str() {
+            "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "image/jpeg" => bytes.starts_with(b"\xff\xd8\xff"),
+            _ => false,
+        };
+        if !ok {
+            return Err(tr!("Image illisible : seuls les formats PNG et JPEG sont acceptés.", "Unreadable image: only PNG and JPEG are accepted.").into());
+        }
+        if bytes.len() > Self::MAX_BYTES {
+            return Err(tr!("Image trop lourde : 4 Mo au plus.", "Image too large: 4 MB at most.").into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn url(&self) -> String {
+        format!("data:{};base64,{}", self.media_type, self.data)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
     Text { text: String },
     /// Texte ajouté par l'application (dossier, date, souvenirs). Envoyé au modèle, masqué dans l'interface.
     Context { text: String },
+    /// Image envoyée par l'utilisateur, en base64.
+    Image(Picture),
     /// Bloc propre à un fournisseur (raisonnement signé ou chiffré), renvoyé tel quel à ce seul fournisseur.
     Opaque { provider: String, raw: Value, #[serde(default)] summary: String },
     ToolUse { id: String, name: String, input: Value },
@@ -39,6 +73,10 @@ pub struct Message {
 }
 
 impl Message {
+    pub(crate) fn pictures(&self) -> impl Iterator<Item = &Picture> {
+        self.blocks.iter().filter_map(|b| if let Block::Image(p) = b { Some(p) } else { None })
+    }
+
     /// Texte adressé au modèle, contexte inclus.
     pub fn joined_text(&self) -> String {
         self.blocks
@@ -126,6 +164,13 @@ pub enum ProviderError {
 }
 
 impl ProviderError {
+    /// Le modèle, ou son hébergeur, n'accepte pas les images.
+    pub fn refuses_images(&self) -> bool {
+        let Self::Api { status: 400 | 404 | 415 | 422, message } = self else { return false };
+        let low = message.to_lowercase();
+        ["image", "vision", "multimodal"].iter().any(|w| low.contains(w))
+    }
+
     pub fn is_transient(&self) -> bool {
         match self {
             Self::RateLimited { .. } | Self::Network(_) | Self::Stream(_) => true,

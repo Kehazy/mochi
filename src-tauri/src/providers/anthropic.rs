@@ -41,6 +41,7 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
                     Block::Text { text } | Block::Context { text } => {
                         (!text.trim().is_empty()).then(|| json!({"type": "text", "text": text}))
                     }
+                    Block::Image(p) => Some(json!({"type": "image", "source": {"type": "base64", "media_type": p.media_type, "data": p.data}})),
                     Block::Opaque { provider, raw, .. } => (provider == "anthropic").then(|| raw.clone()),
                     Block::ToolUse { id, name, input } => {
                         Some(json!({"type": "tool_use", "id": id, "name": name, "input": input}))

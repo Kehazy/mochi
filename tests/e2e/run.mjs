@@ -8,7 +8,8 @@ import { launch } from "./harness.mjs";
 
 const [exe, shots] = process.argv.slice(2);
 let script = [];
-const app = await launch(exe, shots, () => script.shift());
+let sent;
+const app = await launch(exe, shots, (body) => ((sent = body), script.shift()));
 const { tmp, cdp, run, until, has, click, key, type, shot, equal, problems } = app;
 const project = path.join(tmp, "calculatrice");
 fs.mkdirSync(project);
@@ -60,9 +61,23 @@ try {
   equal(await run(`document.querySelector("aside").innerText.includes("code 0")`), true, "le test a réussi (code 0)");
   equal(await run(`document.querySelector("aside").innerText.includes("3 sur 3")`), true, "le plan est terminé");
 
+  // Colle une capture de 2000 × 1000 pixels, comme après Impr. écran.
+  await run(`(async () => {
+    const c = document.createElement("canvas"); c.width = 2000; c.height = 1000;
+    const g = c.getContext("2d"); g.fillStyle = "#c33"; g.fillRect(0, 0, 2000, 1000);
+    const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+    const data = new DataTransfer(); data.items.add(new File([blob], "capture.png", { type: "image/png" }));
+    document.querySelector("textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  })()`);
+  await until("image jointe", `!!document.querySelector('img[alt="Image jointe 1"]')`);
+  await shot("06b-image");
   await type("Message pour MOCHI", "Et ensuite ?");
   await key("Enter", 13);
   await has("Je réfléchis à la suite");
+  const picture = sent.messages.at(-1).content.find((b) => b.type === "image")?.source;
+  const png = Buffer.from(picture.data, "base64");
+  equal(`${picture.media_type} ${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, "image/png 1568x784", "l'image collée part réduite");
+  equal(await run(`!!document.querySelector('img[alt="Image envoyée"]') && !document.querySelector('img[alt="Image jointe 1"]')`), true, "l'image s'affiche dans le message envoyé");
   const t = Date.now();
   await click("Arrêter la tâche");
   await has("Tâche arrêtée.");

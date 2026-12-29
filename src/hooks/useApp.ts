@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api } from "../services/api";
 import { reduce, toSession, type Session } from "../services/session";
-import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Settings } from "../services/types";
+import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Picture, Settings } from "../services/types";
 
 export type View = "chat" | "team" | "settings" | "journal";
 export type SettingsTab = "models" | "plugins" | "connectors" | "mcp" | "memory" | "general";
@@ -28,7 +28,7 @@ interface AppState {
   refresh: (query?: string) => Promise<void>;
   open: (id: string) => Promise<void>;
   startNew: () => void;
-  send: (text: string) => Promise<boolean>;
+  send: (text: string, images?: Picture[]) => Promise<boolean>;
   stop: () => Promise<void>;
   decide: (id: string, d: Decision) => Promise<void>;
   chooseFolder: () => Promise<void>;
@@ -162,14 +162,14 @@ export const useApp = create<AppState>((set, get) => {
       set({ view: "chat", currentId: null, session: null });
     },
 
-    send: async (text) =>
+    send: async (text, images = []) =>
       attempt(async () => {
         let id = get().currentId;
         if (!id) {
           id = (await api.create(get().draftWorkspace)).id;
           await get().open(id);
         }
-        await api.send(id, text);
+        await api.send(id, text, images);
         await get().refresh();
       }),
 

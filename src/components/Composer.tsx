@@ -1,9 +1,11 @@
-import { ArrowUp, FolderOpen, Square, X } from "lucide-react";
+import { ArrowUp, FolderOpen, ImagePlus, Square, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "../hooks/useApp";
 import { ModelPicker } from "./ModelPicker";
 import { folderName } from "./ui";
 import { tr } from "../services/i18n";
+import { MAX_PICTURES, pictureUrl, toPicture } from "../services/image";
+import type { Picture } from "../services/types";
 
 export const shortcuts = [
   { key: tr("analyser", "analyze"), text: tr("Analyse mon projet et présente sa structure, ses points faibles et les bugs probables.", "Analyze my project and present its structure, its weak points and the likely bugs."), hint: tr("Comprendre un projet", "Understand a project") },
@@ -15,10 +17,14 @@ export const shortcuts = [
 ];
 
 const drafts = new Map<string, string>();
+const pictures = (list: DataTransfer | null) => [...(list?.files ?? [])].filter((f) => f.type.startsWith("image/"));
 
 export function Composer({ text, setText }: { text: string; setText: (t: string) => void }) {
-  const { boot, session, currentId, draftWorkspace, send, stop, chooseFolder, clearFolder } = useApp();
+  const { boot, session, currentId, draftWorkspace, send, stop, chooseFolder, clearFolder, fail } = useApp();
   const area = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [images, setImages] = useState<Picture[]>([]);
+  const [over, setOver] = useState(false);
   const [active, setActive] = useState(0);
   const [stopping, setStopping] = useState(false);
   const running = session?.running ?? false;
@@ -33,6 +39,7 @@ export function Composer({ text, setText }: { text: string; setText: (t: string)
     if (loadedSlot.current !== slot) {
       loadedSlot.current = slot;
       setText(drafts.get(slot) ?? "");
+      setImages([]);
     }
     area.current?.focus();
   }, [slot, setText]);
@@ -51,12 +58,27 @@ export function Composer({ text, setText }: { text: string; setText: (t: string)
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
   }, [text]);
 
+  const attach = async (files: File[]) => {
+    if (!files.length) return;
+    if (images.length + files.length > MAX_PICTURES) return fail(tr(`${MAX_PICTURES} images au plus par message.`, `${MAX_PICTURES} images at most per message.`));
+    try {
+      const added = await Promise.all(files.map(toPicture));
+      setImages((list) => [...list, ...added].slice(0, MAX_PICTURES));
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const empty = !text.trim() && !images.length;
   const submit = async () => {
-    const value = text.trim();
-    if (!value || running) return;
+    if (empty || running) return;
+    const [value, sent] = [text.trim(), images];
     setText("");
+    setImages([]);
     drafts.set(slot, "");
-    if (!(await send(value))) setText(value);
+    if (!(await send(value, sent))) {
+      setText(value);
+      setImages(sent);
+    }
   };
   const pick = (i: number) => {
     setText(menu[i].text);
@@ -83,12 +105,44 @@ export function Composer({ text, setText }: { text: string; setText: (t: string)
           ))}
         </div>
       )}
-      <div className="rounded-2xl border border-line bg-panel transition focus-within:border-muted/60">
+      <div
+        className={`rounded-2xl border bg-panel transition focus-within:border-muted/60 ${over ? "border-accent" : "border-line"}`}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          void attach(pictures(e.dataTransfer));
+        }}
+      >
+        {images.length > 0 && (
+          <ul aria-label={tr("Images jointes", "Attached images")} className="flex flex-wrap gap-2 px-4 pt-3.5">
+            {images.map((p, i) => (
+              <li key={i} className="relative">
+                <img src={pictureUrl(p)} alt={tr(`Image jointe ${i + 1}`, `Attached image ${i + 1}`)} className="size-16 rounded-lg border border-line object-cover" />
+                <button type="button" aria-label={tr(`Retirer l'image ${i + 1}`, `Remove image ${i + 1}`)} onClick={() => setImages(images.filter((_, j) => j !== i))} className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full border border-line bg-raised text-muted hover:text-ink">
+                  <X size={11} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <textarea
           ref={area}
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            const files = pictures(e.clipboardData);
+            // Du texte copié depuis un tableur arrive aussi avec une image : le texte l'emporte.
+            if (!files.length || e.clipboardData.getData("text/plain")) return;
+            e.preventDefault();
+            void attach(files);
+          }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (menu.length) {
@@ -114,6 +168,20 @@ export function Composer({ text, setText }: { text: string; setText: (t: string)
           className="block w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] placeholder:text-muted/80 focus:outline-none"
         />
         <div className="flex items-center gap-1 p-2">
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              void attach([...(e.target.files ?? [])]);
+              e.target.value = "";
+            }}
+          />
+          <button type="button" aria-label={tr("Joindre une image", "Attach an image")} title={tr("Joindre une image. Vous pouvez aussi la coller ou la glisser ici.", "Attach an image. You can also paste it or drop it here.")} onClick={() => picker.current?.click()} className="grid size-8 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-raised hover:text-ink">
+            <ImagePlus size={16} />
+          </button>
           <button
             type="button"
             disabled={running}
@@ -149,7 +217,7 @@ export function Composer({ text, setText }: { text: string; setText: (t: string)
               type="button"
               aria-label={tr("Envoyer", "Send")}
               title={tr("Envoyer", "Send")}
-              disabled={!text.trim()}
+              disabled={empty}
               onClick={() => void submit()}
               className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-accent-ink transition hover:brightness-110 disabled:bg-raised disabled:text-muted"
             >

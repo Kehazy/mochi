@@ -8,7 +8,7 @@ use crate::{
     executor::{Executor, RunState},
     mcp::Hub,
     memory::{now, MessageRow, RunRow, Store},
-    providers::{self, Block, ChatRequest, Completion, Delta, ProviderError, Role, StopReason, ToolSpec, Usage},
+    providers::{self, Block, ChatRequest, Completion, Delta, Picture, ProviderError, Role, StopReason, ToolSpec, Usage},
     security::{
         approval::Approvals,
         secrets::{redact, SecretStore},
@@ -24,6 +24,7 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 const MAX_ATTEMPTS: u32 = 5;
+const MAX_IMAGES: usize = 5;
 /// Nombre d'échecs identiques avant de refuser de relancer le même appel.
 const MAX_SAME_FAILURE: u32 = 2;
 
@@ -93,10 +94,18 @@ impl Agent {
 
     /// Enregistre le message et lance la tâche en arrière-plan.
     pub fn start(self: &Arc<Self>, conversation_id: &str, text: &str) -> Result<RunRow> {
+        self.start_with(conversation_id, text, vec![])
+    }
+
+    pub fn start_with(self: &Arc<Self>, conversation_id: &str, text: &str, images: Vec<Picture>) -> Result<RunRow> {
         let text = text.trim();
-        if text.is_empty() {
+        if text.is_empty() && images.is_empty() {
             return Err(AppError::msg(tr!("Le message est vide.", "The message is empty.")));
         }
+        if images.len() > MAX_IMAGES {
+            return Err(AppError::msg(trf!("{MAX_IMAGES} images au plus par message.", "{MAX_IMAGES} images at most per message.")));
+        }
+        images.iter().try_for_each(Picture::validate).map_err(AppError::Msg)?;
         let store = self.exec.store.clone();
         let settings = store.settings()?;
         // Échoue tout de suite, avec un message clair, si rien n'est configuré.
@@ -117,11 +126,14 @@ impl Agent {
             let history = store.messages(conversation_id)?;
             let run = store.start_run(conversation_id)?;
             if history.is_empty() {
-                store.rename_conversation(conversation_id, &tools::short(text, 60))?;
+                store.rename_conversation(conversation_id, &if text.is_empty() { "Image".into() } else { tools::short(text, 60) })?;
             }
             // Un dossier supprimé depuis n'est plus utilisable.
             let workspace = conv.workspace.clone().filter(|w| PathBuf::from(w).is_dir());
-            let mut blocks = vec![Block::Text { text: text.into() }];
+            let mut blocks: Vec<Block> = images.into_iter().map(Block::Image).collect();
+            if !text.is_empty() {
+                blocks.push(Block::Text { text: text.into() });
+            }
             if let Some(c) = brain::context(&store, &settings, workspace.as_deref(), &history)? {
                 blocks.insert(0, Block::Context { text: c });
             }
@@ -372,13 +384,17 @@ impl Agent {
             self.exec.emit(conv, AgentEvent::Notice { text: tr!("Conversation longue : les anciens résultats ont été allégés.", "Long conversation: old results have been trimmed.").into() });
         }
 
-        let (mut attempt, mut stripped, mut forced) = (0, false, false);
+        let (mut attempt, mut stripped, mut forced, mut blind) = (0, false, false, false);
         loop {
             self.exec.emit(conv, AgentEvent::Phase { phase: "thinking", detail: String::new() });
+            let mut messages = brain::prepare(&rows, marks);
+            if blind {
+                brain::without_images(&mut messages);
+            }
             let req = ChatRequest {
                 model: settings.model(),
                 system: run.system.clone(),
-                messages: brain::prepare(&rows, marks),
+                messages,
                 tools: specs.to_vec(),
                 effort: (settings.effort != "auto").then(|| settings.effort.clone()),
                 num_ctx: settings.ollama_num_ctx,
@@ -420,6 +436,11 @@ impl Agent {
                         store.set_compaction(conv, c)?;
                         continue;
                     }
+                }
+                e if !blind && e.refuses_images() && rows.iter().any(|r| r.blocks.iter().any(|b| matches!(b, Block::Image(_)))) => {
+                    blind = true;
+                    self.exec.emit(conv, AgentEvent::Notice { text: trf!("Images non transmises, ce modèle les refuse. {e}", "Images not sent, this model refuses them. {e}") });
+                    continue;
                 }
                 e if e.is_transient() && attempt + 1 < MAX_ATTEMPTS => {
                     attempt += 1;

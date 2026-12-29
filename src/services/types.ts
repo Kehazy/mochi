@@ -95,8 +95,15 @@ export interface Conversation {
   updated_at: string;
 }
 
+/** Image envoyée au modèle, en base64. */
+export interface Picture {
+  media_type: string;
+  data: string;
+}
+
 export type Block =
   | { type: "text"; text: string }
+  | ({ type: "image" } & Picture)
   | { type: "context"; text: string }
   | { type: "opaque"; provider: string; raw: unknown; summary: string }
   | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }

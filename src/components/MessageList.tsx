@@ -1,6 +1,7 @@
 import { ArrowDown, ChevronRight, CircleAlert } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../hooks/useApp";
+import { pictureUrl } from "../services/image";
 import type { Session } from "../services/session";
 import type { Action, Message, Run } from "../services/types";
 import { ActionItem } from "./ActionItem";
@@ -69,7 +70,7 @@ export function MessageList({ session }: { session: Session }) {
   const stick = useRef(true);
   const [away, setAway] = useState(false);
   const actions = useMemo(() => new Map(session.actions.map((a) => [a.tool_use_id, a])), [session.actions]);
-  const visible = session.messages.filter((m) => m.role === "assistant" || m.blocks.some((b) => b.type === "text"));
+  const visible = session.messages.filter((m) => m.role === "assistant" || m.blocks.some((b) => b.type === "text" || b.type === "image"));
   const last = session.runs.at(-1);
 
   const toEnd = () => box.current?.scrollTo({ top: box.current.scrollHeight });
@@ -93,6 +94,11 @@ export function MessageList({ session }: { session: Session }) {
             m.role === "user" ? (
               <div key={m.id} className="flex justify-end pt-3">
                 <div className="selectable max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-raised px-4 py-2.5">
+                  {m.blocks.some((b) => b.type === "image") && (
+                    <div className="flex flex-wrap gap-2 py-1">
+                      {m.blocks.map((b, i) => b.type === "image" && <img key={i} src={pictureUrl(b)} alt={tr("Image envoyée", "Sent image")} className="max-h-64 max-w-full rounded-lg" />)}
+                    </div>
+                  )}
                   {m.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")}
                 </div>
               </div>

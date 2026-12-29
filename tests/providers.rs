@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use mochi_lib::{events::AgentEvent, providers::Picture};
 use serde_json::{json, Value};
 
 fn data(events: &[Value]) -> Reply {
@@ -22,6 +23,65 @@ async fn anthropic_requete() {
     assert!(q.body.get("temperature").is_none() && q.body.get("tool_choice").is_none());
     assert_eq!(q.body["tools"].as_array().unwrap().len(), 22);
     assert_eq!(q.body["messages"][0]["content"][1]["text"], "Bonjour");
+}
+
+/// PNG d'un pixel.
+fn pixel() -> Picture {
+    Picture { media_type: "image/png".into(), data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==".into() }
+}
+
+/// Envoie une image et renvoie la première requête reçue par le fournisseur.
+async fn with_image(provider: &str, reply: Reply) -> Value {
+    let mut r = rig(vec![reply], |s| s.provider = provider.into()).await;
+    r.agent.start_with(&r.conv, "Décris", vec![pixel()]).unwrap();
+    assert_eq!(r.wait(allow).await.run.status, "completed", "{provider}");
+    r.sent(0)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn une_image_dans_chaque_protocole() {
+    let url = format!("data:image/png;base64,{}", pixel().data);
+    let q = with_image("anthropic", claude("Vu.", &[])).await;
+    let content = q["messages"][0]["content"].as_array().unwrap();
+    assert_eq!(content.iter().find(|b| b["type"] == "image").unwrap()["source"], json!({"type": "base64", "media_type": "image/png", "data": pixel().data}));
+    assert_eq!(content.last().unwrap()["text"], "Décris");
+
+    let done = data(&[json!({"type": "response.output_item.done", "item": {"type": "message", "content": [{"type": "output_text", "text": "Vu"}]}}), json!({"type": "response.completed", "response": {"usage": {}}})]);
+    let q = with_image("openai", done).await;
+    assert!(q["input"].as_array().unwrap().iter().any(|m| m["content"][0] == json!({"type": "input_image", "image_url": url})), "{q}");
+
+    let chat = data(&[json!({"choices": [{"delta": {"content": "Vu"}, "finish_reason": "stop"}]})]);
+    let q = with_image("openrouter", chat).await;
+    let content = &q["messages"].as_array().unwrap().last().unwrap()["content"];
+    assert_eq!(content[0], json!({"type": "image_url", "image_url": {"url": url}}));
+    assert!(content[1]["text"].as_str().unwrap().ends_with("Décris"));
+
+    let q = with_image("ollama", Reply::ok("{\"message\":{\"content\":\"Vu\"},\"done\":true}\n")).await;
+    assert_eq!(q["messages"].as_array().unwrap().last().unwrap()["images"], json!([pixel().data]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn un_modele_sans_vision_repond_quand_meme() {
+    let refusal = || Reply::error(400, "This model does not support image input");
+    let mut r = rig(vec![refusal(), claude("Je ne vois pas les images.", &[]), refusal(), claude("Toujours là.", &[])], |_| {}).await;
+    r.agent.start_with(&r.conv, "", vec![pixel()]).unwrap();
+    let f = r.wait(allow).await;
+    assert_eq!(f.run.status, "completed", "{:?}", f.run.error);
+    assert!(f.events.iter().any(|e| matches!(e, AgentEvent::Notice { text } if text.contains("Images non transmises"))));
+    assert!(r.sent(0).to_string().contains("base64") && !r.sent(1).to_string().contains("base64"));
+    assert!(r.sent(1).to_string().contains("[image non transmise"));
+    // L'image reste dans l'historique : elle ne doit pas bloquer la suite.
+    assert_eq!(r.go("Et maintenant ?", allow).await.run.status, "completed");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refuse_une_fausse_image() {
+    let r = rig(vec![], |_| {}).await;
+    let send = |images: Vec<Picture>| r.agent.start_with(&r.conv, "x", images).map(|_| ()).unwrap_err().to_string();
+    assert!(send(vec![Picture { data: "TVqQAAMAAAAEAAAA".into(), ..pixel() }]).contains("illisible"), "un programme renommé");
+    assert!(send(vec![Picture { media_type: "image/svg+xml".into(), ..pixel() }]).contains("illisible"));
+    assert!(send(vec![pixel(); 6]).contains("5 images au plus"));
+    assert!(r.store.messages(&r.conv).unwrap().is_empty() && !r.agent.is_running(&r.conv));
 }
 
 #[tokio::test(flavor = "multi_thread")]

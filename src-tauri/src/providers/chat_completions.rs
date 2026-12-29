@@ -21,7 +21,13 @@ pub(crate) fn body(req: &ChatRequest, id: &str) -> Value {
         }
         let text = m.joined_text();
         if m.role == Role::User {
-            if !text.is_empty() {
+            let mut parts: Vec<Value> = m.pictures().map(|p| json!({"type": "image_url", "image_url": {"url": p.url()}})).collect();
+            if !parts.is_empty() {
+                if !text.is_empty() {
+                    parts.push(json!({"type": "text", "text": text}));
+                }
+                messages.push(json!({"role": "user", "content": parts}));
+            } else if !text.is_empty() {
                 messages.push(json!({"role": "user", "content": text}));
             }
             continue;

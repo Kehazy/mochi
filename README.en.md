@@ -62,7 +62,7 @@ Download `MOCHI_0.2.1_x64-setup.exe` from the [Releases](https://github.com/Keha
 
 1. In **Settings > AI models**, choose a provider, paste its key, test the connection and choose a model.
 2. Choose a working folder below the input box.
-3. Describe the result you want. Type `/` for shortcuts.
+3. Describe the result you want. Type `/` for shortcuts. An image can be pasted, dropped or chosen, if the model can read them.
 
 For a team mission, open **Team** and choose a shared folder. **Limits** caps the tokens, the duration and the number of simultaneous agents: a mission uses noticeably more than a conversation, because each agent sends its own history.
 
