@@ -48,11 +48,18 @@ jobs:
       - run: npx vitest run --dir src
       - name: Tests du moteur
         working-directory: src-tauri
-        run: cargo test --locked --no-fail-fast
+        shell: bash
+        run: |
+          cargo test --locked --no-fail-fast 2>&1 | tee tests.log || {
+            grep -E 'FAILED|panicked at|^error' tests.log | head -20 | sed 's/^/::error::/'
+            exit 1
+          }
       - name: Paquets
+        # Même si un test échoue : un seul envoi montre alors tous les problèmes.
+        if: ${{ !cancelled() }}
         run: npx tauri build ${{ matrix.options }}
       - name: Démarrage sous Linux
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         shell: bash
         env: { APPIMAGE_EXTRACT_AND_RUN: "1" }
         run: |
@@ -68,7 +75,7 @@ jobs:
               kill \$pid"'
           test -f "$MOCHI_PROFILE_DIR/mochi.db"
       - name: Démarrage sous macOS
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
           app=src-tauri/target/universal-apple-darwin/release/bundle/macos/MOCHI.app
           codesign --verify --deep "$app" && lipo -archs "$app/Contents/MacOS/mochi"

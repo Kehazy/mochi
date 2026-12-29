@@ -195,6 +195,8 @@ async fn ouvrir_un_site_demande_un_accord() {
 }
 
 /// Refusé avant d'agir : ce test ne touche ni à la souris ni au clavier.
+// Le contrôle de l'écran n'est proposé que sous Windows.
+#[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn voir_les_fenetres_demande_un_accord_meme_en_automatique() {
     let list = [("window_list", json!({})), ("window_look", json!({"window": 0})), ("window_type", json!({"window": 0, "text": "x"}))];
