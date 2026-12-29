@@ -110,11 +110,12 @@ impl Hub {
 async fn connect(server: &McpServer, secret: Option<String>) -> Result<Arc<Client>, String> {
     let lifecycle = || ClientLifecycleMode::Auto { preferred_versions: vec![ProtocolVersion::LATEST], legacy_version: None };
     let log = Arc::new(Mutex::new(String::new()));
+    let mut reader = None;
     let open = async {
         let (service, process) = if server.url.trim().is_empty() {
             let env = secret.as_deref().filter(|_| !server.secret_env.is_empty()).map(|v| (server.secret_env.as_str(), v));
             let (process, stdin, stdout, stderr) = process::serve(&server.command, env)?;
-            keep_end(stderr, log.clone());
+            reader = Some(keep_end(stderr, log.clone()));
             let service = ().serve_with_lifecycle((stdout, stdin), lifecycle()).await.map_err(|e| e.to_string())?;
             (service, Some(process))
         } else {
@@ -129,6 +130,10 @@ async fn connect(server: &McpServer, secret: Option<String>) -> Result<Arc<Clien
         Ok::<_, String>(Arc::new(Client { service, tools, _process: process }))
     };
     let result = tokio::time::timeout(CONNECT, open).await.unwrap_or_else(|_| Err(tr!("délai dépassé", "timed out").into()));
+    if let (Err(_), Some(reader)) = (&result, reader) {
+        // Le programme est arrêté : ses derniers messages expliquent la panne, mais peuvent rester à lire.
+        let _ = tokio::time::timeout(Duration::from_secs(1), reader).await;
+    }
     result.map_err(|e| {
         let log = log.lock().unwrap().trim().to_string();
         let text = if log.is_empty() { e } else { format!("{e}\n{log}") };
@@ -137,7 +142,7 @@ async fn connect(server: &McpServer, secret: Option<String>) -> Result<Arc<Clien
 }
 
 /// Garde la fin des messages d'erreur du serveur, pour expliquer un démarrage raté.
-fn keep_end(mut stderr: tokio::process::ChildStderr, log: Arc<Mutex<String>>) {
+fn keep_end(mut stderr: tokio::process::ChildStderr, log: Arc<Mutex<String>>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut buf = [0; 4096];
         while let Ok(n @ 1..) = stderr.read(&mut buf).await {
@@ -146,7 +151,7 @@ fn keep_end(mut stderr: tokio::process::ChildStderr, log: Arc<Mutex<String>>) {
             let extra = log.chars().count().saturating_sub(800);
             *log = log.chars().skip(extra).collect();
         }
-    });
+    })
 }
 
 fn remote_tool(t: rmcp::model::Tool) -> RemoteTool {
