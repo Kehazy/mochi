@@ -364,11 +364,11 @@ mod tests {
     #[tokio::test]
     async fn sortie_et_code() {
         let c = CancellationToken::new();
-        let o = sh("Write-Output 'déjà vu'; cmd /c exit 3", 30, &c).await;
+        let o = sh("Write-Output 'déjà vu'; cmd /c exit 3", 120, &c).await;
         assert_eq!(o.end, End::Exited(3));
         assert!(o.output.contains("déjà vu"), "{}", o.output);
-        assert_eq!(sh("Get-Item C:\\nexiste-pas-mochi", 30, &c).await.end, End::Exited(1));
-        assert_eq!(sh("cmd /c exit 0", 30, &c).await.end, End::Exited(0));
+        assert_eq!(sh("Get-Item C:\\nexiste-pas-mochi", 120, &c).await.end, End::Exited(1));
+        assert_eq!(sh("cmd /c exit 0", 120, &c).await.end, End::Exited(0));
     }
 
     #[cfg(windows)]
@@ -385,7 +385,7 @@ mod tests {
     #[tokio::test]
     async fn environnement_filtre() {
         std::env::set_var("MOCHI_TEST_SECRET", "ne-doit-pas-passer");
-        let o = sh("Write-Output \"[$env:MOCHI_TEST_SECRET]\"", 30, &CancellationToken::new()).await;
+        let o = sh("Write-Output \"[$env:MOCHI_TEST_SECRET]\"", 120, &CancellationToken::new()).await;
         assert!(o.output.contains("[]"), "{}", o.output);
     }
 

@@ -17,16 +17,16 @@ jobs:
   mochi:
     name: ${{ matrix.nom }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 75
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
         include:
           - { nom: Windows, machine: windows-latest, options: "", paquets: "src-tauri/target/release/bundle/nsis/*.exe" }
-          # Un seul paquet pour les Mac Apple et Intel.
-          - { nom: macOS, machine: macos-latest, options: "--target universal-apple-darwin", paquets: "src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg" }
+          # Un seul paquet pour les Mac Apple et Intel. Les machines Intel de GitHub sont moins demandées.
+          - { nom: macOS, machine: macos-15-intel, options: "--target universal-apple-darwin", paquets: "src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg" }
           # La plus ancienne version proposée : un programme construit ici marche aussi sur les plus récentes.
-          - { nom: Linux, machine: ubuntu-22.04, options: "", paquets: "src-tauri/target/release/bundle/*/*.{AppImage,deb}" }
+          - { nom: Linux, machine: ubuntu-22.04, options: "", paquets: "src-tauri/target/release/bundle/appimage/*.AppImage", autres: "src-tauri/target/release/bundle/deb/*.deb" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,6 +43,10 @@ jobs:
       - name: Mac Intel et Apple
         if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Premier démarrage de PowerShell, très lent sur une machine neuve
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-StartApps | Out-Null
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx vitest run --dir src
@@ -90,6 +94,7 @@ jobs:
           name: MOCHI-${{ matrix.nom }}
           path: |
             ${{ matrix.paquets }}
+            ${{ matrix.autres }}
             capture-*.png
           if-no-files-found: warn
           retention-days: 14

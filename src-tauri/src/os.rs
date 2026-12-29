@@ -36,7 +36,7 @@ mod sys {
     }
 
     pub async fn installed_apps(cancel: &CancellationToken) -> Result<Vec<App>, String> {
-        let out = process::run("ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name, AppID)", &std::env::temp_dir(), Duration::from_secs(30), cancel, &|_| {}).await?;
+        let out = process::run("ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name, AppID)", &std::env::temp_dir(), Duration::from_secs(90), cancel, &|_| {}).await?;
         if out.end != End::Exited(0) {
             return Err(tr!("La liste des applications est indisponible.", "The list of applications is unavailable.").into());
         }
