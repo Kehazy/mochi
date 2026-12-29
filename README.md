@@ -79,7 +79,7 @@ Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. Une
 
 **Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, Groq, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
 
-**Mochi Brain :** la page est prête à accueillir le futur modèle local de MOCHI, qui n'est pas encore disponible. Le format attendu est décrit dans [Mochi Brain](docs/MOCHI-BRAIN.md).
+**Mochi Brain :** sous Windows, MOCHI fait tourner un modèle sur votre PC, sans clé ni envoi, grâce à llama.cpp. Le modèle est à part : ajoutez son dossier dans la page **Mochi Brain**, puis chargez-le. Le format est décrit dans [Mochi Brain](docs/MOCHI-BRAIN.md).
 
 **Apprentissage :** MOCHI retient vos corrections, fait le bilan des travaux difficiles et étudie vos documents (PDF, .docx, texte). La page **Apprentissage** montre ce qu'il propose : rien ne s'applique avant votre accord, et il ne touche jamais à son propre code sans vous le demander.
 

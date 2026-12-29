@@ -336,6 +336,8 @@ export interface BrainStatus {
   inference_error: string | null;
   loaded: string | null;
   active_requests: number;
+  /** Le modèle lit d'avance les consignes de MOCHI. */
+  preparing: boolean;
   runtimes: string[];
   models: BrainModel[];
   /** Chemin du modèle choisi. */

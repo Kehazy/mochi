@@ -78,11 +78,41 @@ fn filtered_env(cmd: &mut Command) {
 
 /// Programme qui reste ouvert, comme un serveur MCP. Il s'arrête, avec ses descendants, quand cette valeur disparaît.
 pub struct Server {
-    _child: Child,
+    child: Child,
     #[cfg(windows)]
-    _job: job::Job,
+    group: Option<job::Job>,
     #[cfg(unix)]
-    _group: Group,
+    group: Option<Group>,
+}
+
+impl Server {
+    pub fn has_exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// Arrête le programme et attend sa fin : libérer une carte graphique prend un moment.
+    pub async fn stop(mut self) {
+        self.group.take();
+        let _ = tokio::time::timeout(Duration::from_secs(15), self.child.wait()).await;
+    }
+}
+
+/// Lance un programme livré avec MOCHI, sans passer par un shell.
+pub fn launch(program: &Path, args: &[String], env: &[(&str, &str)]) -> Result<(Server, ChildStdout, ChildStderr), String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    #[cfg(windows)]
+    cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW | windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    filtered_env(&mut cmd);
+    cmd.envs(env.iter().copied());
+    if let Some(dir) = program.parent() {
+        cmd.current_dir(dir);
+    }
+    // Un modèle occupe plusieurs gigaoctets : la limite des commandes ne lui convient pas.
+    let (server, _, stdout, stderr) = start(cmd, None)?;
+    Ok((server, stdout, stderr))
 }
 
 /// Groupe de processus d'une commande, tué avec cette valeur. Un descendant qui change de groupe y échappe.
@@ -124,19 +154,25 @@ pub fn serve(command: &str, secret: Option<(&str, &str)>) -> Result<(Server, Chi
     if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
         cmd.current_dir(home);
     }
+    start(cmd, Some(MAX_MEMORY))
+}
+
+/// `memory` : limite pour le programme et ses descendants, sous Windows.
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn start(mut cmd: Command, memory: Option<usize>) -> Result<(Server, ChildStdin, ChildStdout, ChildStderr), String> {
     let failed = |e: std::io::Error| trf!("Programme non démarré : {e}", "Program not started: {e}");
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn().map_err(failed)?;
     #[cfg(windows)]
-    let job = job::Job::attach_and_resume(child.raw_handle().ok_or(tr!("Processus déjà terminé", "Process already finished"))?.cast()).map_err(failed)?;
+    let job = job::Job::attach_and_resume(child.raw_handle().ok_or(tr!("Processus déjà terminé", "Process already finished"))?.cast(), memory).map_err(failed)?;
     #[cfg(unix)]
     let group = Group::of(&child);
     let (stdin, stdout, stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let server = Server {
-        _child: child,
+        child,
         #[cfg(windows)]
-        _job: job,
+        group: Some(job),
         #[cfg(unix)]
-        _group: group,
+        group: Some(group),
     };
     Ok((server, stdin, stdout, stderr))
 }
@@ -164,6 +200,9 @@ fn shell(command: &str) -> Command {
     c
 }
 
+/// Mémoire d'une commande et de ses descendants.
+const MAX_MEMORY: usize = 8 * 1024 * 1024 * 1024;
+
 #[cfg(windows)]
 mod job {
     use std::{ffi::c_void, io, mem, ptr};
@@ -178,7 +217,6 @@ mod job {
     }
 
     const MAX_PROCESSES: u32 = 256;
-    const MAX_MEMORY: usize = 8 * 1024 * 1024 * 1024;
 
     /// Fermer ce descripteur tue tous les processus du groupe.
     pub struct Job(HANDLE);
@@ -187,7 +225,7 @@ mod job {
     unsafe impl Sync for Job {}
 
     impl Job {
-        pub fn attach_and_resume(process: *mut c_void) -> io::Result<Self> {
+        pub fn attach_and_resume(process: *mut c_void, memory: Option<usize>) -> io::Result<Self> {
             // SAFETY : `process` est un descripteur valide, détenu par l'appelant pendant tout l'appel,
             // et la structure passée est initialisée avec la taille annoncée.
             unsafe {
@@ -199,10 +237,10 @@ mod job {
                 let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
                 info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
                     | JOB_OBJECT_LIMIT_ACTIVE_PROCESS
-                    | JOB_OBJECT_LIMIT_JOB_MEMORY
-                    | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+                    | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+                    | if memory.is_some() { JOB_OBJECT_LIMIT_JOB_MEMORY } else { 0 };
                 info.BasicLimitInformation.ActiveProcessLimit = MAX_PROCESSES;
-                info.JobMemoryLimit = MAX_MEMORY;
+                info.JobMemoryLimit = memory.unwrap_or(0);
                 let size = mem::size_of_val(&info) as u32;
                 if SetInformationJobObject(handle, JobObjectExtendedLimitInformation, &info as *const _ as *const c_void, size) == 0
                     || AssignProcessToJobObject(handle, process) == 0
@@ -285,7 +323,7 @@ pub async fn run(
     let mut job = {
         let handle = child.raw_handle().ok_or(tr!("Processus déjà terminé", "Process already finished"))?;
         // En cas d'échec, `kill_on_drop` supprime le processus encore suspendu.
-        Some(job::Job::attach_and_resume(handle.cast()).map_err(|e| trf!("Isolation impossible : {e}", "Isolation failed: {e}"))?)
+        Some(job::Job::attach_and_resume(handle.cast(), Some(MAX_MEMORY)).map_err(|e| trf!("Isolation impossible : {e}", "Isolation failed: {e}"))?)
     };
 
     #[cfg(unix)]

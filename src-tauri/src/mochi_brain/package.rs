@@ -35,6 +35,7 @@ pub struct Manifest {
     pub tools: bool,
     #[serde(default)]
     pub images: bool,
+    /// Modèle d'origine et licence, affichés à l'utilisateur.
     #[serde(default)]
     pub license: String,
     #[serde(default)]

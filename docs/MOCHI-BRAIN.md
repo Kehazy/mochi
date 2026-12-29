@@ -1,18 +1,18 @@
-# Mochi Brain : intégrer le modèle local
+# Mochi Brain : le modèle local
 
-**État : l'accueil est prêt, le modèle n'existe pas encore dans MOCHI.** Aucun moteur d'inférence ni d'entraînement n'est inclus. La page Mochi Brain le dit, et rien n'est simulé.
+**État : MOCHI pour Windows contient le moteur llama.cpp. Le modèle est à part.** L'entraînement n'existe pas : la page le dit, et rien n'est simulé.
 
-Ce document s'adresse à qui prépare le modèle. Le format ci-dessous est une **proposition de MOCHI** : il se change dans `mochi_brain/package.rs` si le paquet réel a d'autres besoins. L'état de l'application avant ce travail est décrit dans [AUDIT.md](AUDIT.md).
+Ce document s'adresse à qui prépare un modèle. L'état de l'application avant ce travail est décrit dans [AUDIT.md](AUDIT.md).
 
 ## Vue d'ensemble
 
 ```
-Conversation et 7 agents ── trait Provider ── MochiBrainProvider ── Brain ── Backend / Engine ── votre modèle
+Conversation et 7 agents ── trait Provider ── MochiBrainProvider ── Brain ── Backend / Engine ── llama-server ── modèle .gguf
                                                                       │
                                                                       └── BrainMemory ── mémoire existante (SQLite)
 ```
 
-Tout ce qui est à gauche de `Backend` est écrit et testé. Il reste à écrire un `Backend`.
+`mochi_brain/llama.rs` est le seul moteur. Un autre s'ajoute à côté, sans toucher aux agents.
 
 ## Ce qu'il faut livrer
 
@@ -22,44 +22,47 @@ Un dossier, avec un fichier `mochi-brain.json` à sa racine :
 {
   "format_version": 1,
   "name": "Mochi Brain",
-  "version": "1.0.0",
-  "runtime": "identifiant-du-moteur",
-  "context_length": 32768,
+  "version": "1.0",
+  "runtime": "llama.cpp",
+  "context_length": 16384,
   "tools": true,
   "images": false,
   "license": "licence du modèle, et de celui dont il dérive",
   "min_app_version": "0.4.0",
   "files": [
-    { "path": "poids/modele.gguf", "size": 4123456789, "sha256": "…" }
+    { "path": "modele.gguf", "size": 4123456789, "sha256": "…" }
   ],
-  "options": {}
+  "options": { "cache_type": "q8_0", "cache_ram": 2048 }
 }
 ```
 
 | Champ | Règle |
 | --- | --- |
-| `name`, `version` | 1 à 60 lettres, chiffres, espaces, `.`, `_`, `-`. Ensemble, ils forment l'identifiant du modèle : `Mochi Brain-1.0.0`. |
+| `name`, `version` | 1 à 60 lettres, chiffres, espaces, `.`, `_`, `-`. Ensemble, ils forment l'identifiant du modèle : `Mochi Brain-1.0`. |
 | `runtime` | Doit correspondre à `Backend::runtime`. |
-| `context_length` | Jetons, réponse comprise. 8 192 au moins : la consigne et les outils de MOCHI en occupent déjà plusieurs milliers. 32 768 ou plus conviennent mieux aux missions. |
+| `context_length` | Jetons réellement réservés, réponse comprise : pas le maximum annoncé par le modèle, mais ce qui tient en mémoire. 8 192 au moins, car la consigne et les outils de MOCHI en occupent déjà 4 000. |
 | `tools` | `true` seulement si le modèle appelle réellement des outils. Sinon, il peut discuter, mais ni agir ni participer aux missions. |
 | `files` | Tous les fichiers nécessaires, avec leur taille et leur empreinte SHA-256. Chemins relatifs, sans `..`. |
-| `options` | Libre. MOCHI le transmet au moteur sans l'interpréter. |
+| `license` | Modèle d'origine et licence. Affiché à l'utilisateur. |
+| `options` | Pour llama.cpp : `model` (s'il y a plusieurs .gguf), `cache_type` (`f16`, `q8_0`, `q4_0`), `cache_ram` en Mo, `temperature`, `top_p`, `top_k`. Tout autre réglage est refusé. |
 
 Refusés : programmes et bibliothèques (`.exe`, `.dll`…), scripts, et formats Python qui exécutent du code à l'ouverture (`.pt`, `.pth`, `.pkl`, `.ckpt`). Préférer `.gguf` ou `.safetensors`. Un moteur sous forme de programme séparé ne va pas dans ce dossier : il faut en décider ensemble, car il devra être livré et signé avec MOCHI.
 
-## Ce qu'il faut écrire dans MOCHI
+## Le moteur llama.cpp
 
-1. Un type qui implémente `Backend` (charger) et un autre qui implémente `Engine` (répondre, libérer), dans `src-tauri/src/mochi_brain/`.
-2. L'ajouter à la liste de `backends()`, dans `mochi_brain/mod.rs`.
-3. Retirer le test `aucun_moteur_n_est_simule` et mettre ce document à jour.
+MOCHI lance `llama-server`, sans fenêtre, et l'arrête avec lui. Il n'écoute que sur 127.0.0.1, sur un port choisi à chaque fois, avec une clé aléatoire que seul MOCHI connaît, sans son interface web ni accès au réseau.
 
-```rust
-#[async_trait]
-impl Backend for MonMoteur {
-    fn runtime(&self) -> &'static str { "identifiant-du-moteur" }
-    async fn load(&self, package: &Package, memory: Arc<dyn BrainMemory>) -> Result<Arc<dyn Engine>, String> { … }
-}
-```
+- **Origine** : version officielle, empreinte vérifiée par `scripts/llama.mjs`. Le programme n'est pas dans le dépôt ; `npm run release` le prépare.
+- **Démarrage** : MOCHI fait lire d'avance sa consigne et ses outils, pour que la première réponse n'attende pas.
+- **Raisonnement** : coupé, sauf si l'effort de réflexion est réglé sur « Élevé ».
+- **Développement** : `MOCHI_LLAMA_DIR` donne le dossier du moteur à une version de test.
+- **macOS et Linux** : le moteur n'est pas encore livré avec ces versions.
+
+Essai avec un vrai modèle : `MOCHI_LLAMA_DIR=… MOCHI_BRAIN_MODEL=… cargo test --test mochi_brain -- --ignored --nocapture`.
+
+## Écrire un autre moteur
+
+Un type implémente `Backend` (charger), un autre `Engine` (répondre, libérer), puis `Brain::register` l'inscrit au démarrage, dans `lib.rs`.
 
 `Engine::generate` a le même contrat que `Provider::stream`. `providers/ollama.rs` et `providers/chat_completions.rs` sont de bons modèles, à réutiliser si le moteur parle un de ces protocoles.
 
@@ -100,10 +103,6 @@ Rien n'est prévu côté moteur : l'interface affiche « Indisponible ». Règle
 - écrire le résultat dans un **nouveau dossier**, avec un nouveau numéro de version, sans toucher au modèle utilisé ;
 - n'afficher que des mesures réelles.
 
-## À nous dire avec le modèle
+## Mesures
 
-1. Quel moteur, et comment il se lance : bibliothèque Rust, programme séparé, serveur local ?
-2. Son interface exacte : requêtes, diffusion, format des appels d'outils, erreurs.
-3. Mémoire vive et vidéo nécessaires, avec et sans carte graphique.
-4. Licence, et modèle de départ s'il y en a un.
-5. Nombre de demandes possibles en même temps.
+Qwen3-4B en Q4_K_M sur une RX 6500 XT de 4 Go, contexte de 16 384 : lecture à 80 jetons par seconde, écriture à 9. Consignes lues en 50 secondes environ, puis 3 à 8 secondes par réponse courte. Sur 11 demandes en français avec tous les outils, 10 bons choix, avec un contexte de 8 192. C'est un petit essai, pas une évaluation.

@@ -71,6 +71,10 @@ impl Engine for Double {
         }
         Ok(done)
     }
+    async fn prepare(&self, _: &ChatRequest) -> Result<(), ProviderError> {
+        tokio::time::sleep(self.delay).await;
+        Ok(())
+    }
     async fn unload(&self) {
         self.unloaded.store(true, Ordering::SeqCst);
     }
@@ -169,6 +173,26 @@ async fn charge_repond_puis_change_de_fournisseur() {
     r.agent.brain.unload().await.unwrap();
     assert!(d.unloaded.load(Ordering::SeqCst));
     assert_eq!(r.agent.brain.status().unwrap().state, "unloaded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn decharger_reste_possible_pendant_la_lecture_des_consignes() {
+    let mut d = double(|_| Ok(say("x")));
+    d.delay = Duration::from_secs(2);
+    let r = installed(&d, |_| {}).await;
+    r.agent.brain.load().await.unwrap();
+    let agent = r.agent.clone();
+    let reading = tokio::spawn(async move { agent.prepare_brain().await });
+    let t = Instant::now();
+    while !r.agent.brain.status().unwrap().preparing {
+        assert!(t.elapsed() < Duration::from_secs(2), "la lecture n'a pas commencé");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    r.agent.brain.unload().await.unwrap();
+    assert!(d.unloaded.load(Ordering::SeqCst));
+    reading.await.unwrap().unwrap();
+    let status = r.agent.brain.status().unwrap();
+    assert_eq!((status.state, status.preparing), ("unloaded", false));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -372,4 +396,84 @@ async fn chaque_agent_peut_avoir_son_modele() {
     let m = team.start("y", None, TeamLimits::default()).unwrap();
     assert_eq!(m.members.len(), 7);
     team.stop(&m.id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn llama_cpp_refuse_ce_qu_il_ne_peut_pas_lancer() {
+    let r = rig(vec![], |_| {}).await;
+    r.agent.brain.register(Arc::new(mochi_brain::llama::LlamaCpp { server: r.dir.join("absent.exe") }));
+    let gguf = |m: &mut Value| {
+        m["runtime"] = json!("llama.cpp");
+        m["files"][0]["path"] = json!("poids.gguf");
+    };
+    let cases: Vec<(&str, &str, Box<dyn Fn(&mut Value)>)> = vec![
+        ("3.1", "un seul fichier .gguf", Box::new(|m| m["runtime"] = json!("llama.cpp"))),
+        ("3.2", "Réglages du modèle illisibles", Box::new(move |m| { gguf(m); m["options"] = json!({"args": "--host 0.0.0.0"}); })),
+        ("3.3", "Réglage inconnu", Box::new(move |m| { gguf(m); m["options"] = json!({"cache_type": "--host"}); })),
+        ("3.4", "Programme non démarré", Box::new(gguf)),
+    ];
+    for (version, reason, tweak) in cases {
+        let path = package(&r.dir, version, tweak);
+        fs::copy(Path::new(&path).join("poids.bin"), Path::new(&path).join("poids.gguf")).unwrap();
+        r.agent.brain.add_folder(&path).unwrap();
+        r.agent.brain.select(&path).unwrap();
+        let error = r.agent.brain.load().await.unwrap_err().to_string();
+        assert!(error.contains(reason), "{version} : {error}");
+    }
+}
+
+/// Le vrai moteur et un vrai modèle, absents du dépôt : `MOCHI_LLAMA_DIR` et `MOCHI_BRAIN_MODEL` donnent leurs dossiers.
+/// cargo test --test mochi_brain -- --ignored --nocapture
+#[ignore = "demande llama.cpp et un modèle de plusieurs gigaoctets"]
+#[tokio::test(flavor = "multi_thread")]
+async fn un_vrai_modele_travaille_dans_mochi() {
+    let dir = |name: &str| std::path::PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name} manque")));
+    let mut r = rig(vec![], |s| {
+        s.provider = mochi_brain::ID.into();
+        s.models.insert(mochi_brain::ID.into(), String::new());
+    })
+    .await;
+    let brain = r.agent.brain.clone();
+    let program = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+    brain.register(Arc::new(mochi_brain::llama::LlamaCpp { server: dir("MOCHI_LLAMA_DIR").join(program) }));
+    brain.add_folder(&dir("MOCHI_BRAIN_MODEL").to_string_lossy()).unwrap();
+    let found = brain.status().unwrap().models.remove(0);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+    let mut s = r.store.settings().unwrap();
+    s.models.insert(mochi_brain::ID.into(), found.id());
+    r.store.save_settings(&s).unwrap();
+
+    let step = |what: &str, t: Instant| println!("{what} : {:.1} s", t.elapsed().as_secs_f32());
+    let t = Instant::now();
+    brain.load().await.unwrap();
+    step("vérification et chargement", t);
+    let t = Instant::now();
+    r.agent.prepare_brain().await.unwrap();
+    step("lecture des consignes", t);
+
+    // Une vraie tâche, avec un vrai fichier et un accord demandé.
+    let t = Instant::now();
+    let f = r.go("Crée le fichier liste.txt avec le mot pain dedans.", allow).await;
+    step("fichier créé", t);
+    assert_eq!(f.run.status, "completed", "{:?}", f.run.error);
+    assert_eq!(f.approvals.iter().map(|a| a.tool.as_str()).collect::<Vec<_>>(), ["write_file"]);
+    assert!(fs::read_to_string(r.dir.join("liste.txt")).unwrap().contains("pain"));
+
+    // Arrêtée en route, une réponse ne bloque pas la suivante.
+    let t = Instant::now();
+    r.agent.start(&r.conv, "Raconte une très longue histoire de marin, en vingt paragraphes, sans utiliser d'outil.").unwrap();
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    assert!(r.agent.stop(&r.conv));
+    assert_eq!(r.wait(allow).await.run.status, "cancelled");
+    let f = r.go("Combien font 17 fois 6 ? Réponds seulement par le nombre.", allow).await;
+    step("arrêt puis nouvelle demande", t);
+    assert_eq!(f.run.status, "completed");
+    let said = r.store.messages(&r.conv).unwrap().last().unwrap().blocks.iter().map(|b| if let Block::Text { text } = b { text.clone() } else { String::new() }).collect::<String>();
+    assert!(said.contains("102"), "{said}");
+    assert_eq!(r.count(), 0, "aucune requête ailleurs");
+
+    let t = Instant::now();
+    brain.unload().await.unwrap();
+    step("déchargement", t);
+    assert_eq!(brain.status().unwrap().state, "unloaded");
 }

@@ -1,9 +1,10 @@
 //! Mochi Brain : le modèle local de MOCHI, livré à part.
 //!
 //! Ce module gère le modèle installé et son cycle de vie. L'inférence passe par `Backend` et `Engine`, la frontière
-//! d'intégration : aucun moteur n'est fourni tant que l'interface réelle du modèle n'est pas connue.
+//! d'intégration. `llama` en est la seule implémentation, inscrite au démarrage si le programme est livré avec MOCHI.
 //! Voir docs/MOCHI-BRAIN.md.
 
+pub mod llama;
 pub mod memory;
 pub mod package;
 mod provider;
@@ -20,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard, RwLock,
     },
 };
@@ -30,7 +31,7 @@ pub use provider::MochiBrainProvider;
 /// Identifiant du fournisseur, dans config/providers.json et dans les fiches d'agents.
 pub const ID: &str = "mochi-brain";
 
-/// Sait charger les modèles d'un type de moteur. À inscrire dans `backends()`.
+/// Sait charger les modèles d'un type de moteur. À inscrire avec `Brain::register`.
 #[async_trait]
 pub trait Backend: Send + Sync {
     /// Valeur attendue dans le champ `runtime` du manifeste.
@@ -44,13 +45,16 @@ pub trait Backend: Send + Sync {
 pub trait Engine: Send + Sync {
     /// Même contrat que `Provider::stream` : diffuse la réponse, et s'arrête si le futur est abandonné.
     async fn generate(&self, req: &ChatRequest, on_delta: DeltaSink<'_>) -> std::result::Result<Completion, ProviderError>;
+    /// Lit d'avance la consigne et les outils de `req`, pour que la première réponse arrive plus vite.
+    async fn prepare(&self, _: &ChatRequest) -> std::result::Result<(), ProviderError> {
+        Ok(())
+    }
+    /// Faux si le moteur s'est arrêté tout seul.
+    fn alive(&self) -> bool {
+        true
+    }
     /// Libère la mémoire. Appelé quand plus aucune demande n'est en cours.
     async fn unload(&self) {}
-}
-
-/// Moteurs d'inférence intégrés. Vide jusqu'à la livraison du modèle.
-fn backends() -> Vec<Arc<dyn Backend>> {
-    vec![]
 }
 
 /// Dossiers de modèles connus. L'utilisateur choisit celui qui sert : une nouvelle version n'en remplace jamais une autre.
@@ -86,6 +90,8 @@ pub struct Status {
     pub loaded: Option<String>,
     /// Demandes en cours.
     pub active_requests: usize,
+    /// Le modèle lit d'avance les consignes de MOCHI.
+    pub preparing: bool,
     /// Moteurs d'inférence que cette version de MOCHI sait utiliser.
     pub runtimes: Vec<&'static str>,
     pub models: Vec<Package>,
@@ -98,6 +104,7 @@ pub struct Brain {
     backends: RwLock<Vec<Arc<dyn Backend>>>,
     state: Mutex<State>,
     uses: Arc<AtomicUsize>,
+    preparing: AtomicBool,
     inference_error: Mutex<Option<String>>,
 }
 
@@ -112,7 +119,7 @@ impl Drop for InUse {
 
 impl Brain {
     pub fn new(store: Arc<Store>) -> Arc<Self> {
-        Arc::new(Self { store, backends: RwLock::new(backends()), state: Mutex::new(State::Idle), uses: Arc::default(), inference_error: Mutex::default() })
+        Arc::new(Self { store, backends: RwLock::default(), preparing: AtomicBool::new(false), state: Mutex::new(State::Idle), uses: Arc::default(), inference_error: Mutex::default() })
     }
 
     /// Ajoute un moteur d'inférence.
@@ -125,7 +132,11 @@ impl Brain {
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if matches!(&*state, State::Ready(l) if !l.engine.alive()) {
+            *state = State::Failed(tr!("Le moteur s'est arrêté de lui-même.", "The engine stopped by itself.").into());
+        }
+        state
     }
 
     fn loaded(&self) -> Option<Loaded> {
@@ -158,6 +169,7 @@ impl Brain {
             inference_error: self.inference_error.lock().unwrap().clone(),
             loaded: self.loaded().map(|l| l.package.id()),
             active_requests: self.uses.load(Ordering::SeqCst),
+            preparing: self.preparing.load(Ordering::SeqCst),
             runtimes: self.runtimes(),
             models,
             active: library.active,
@@ -309,6 +321,16 @@ impl Brain {
         Ok((loaded, guard))
     }
 
+    /// Lit d'avance ce que MOCHI envoie à chaque demande. Une vraie demande arrivée entre-temps attend son tour.
+    /// Elle ne compte pas parmi les demandes en cours : décharger le modèle l'interrompt.
+    pub async fn prepare(&self, req: &ChatRequest) {
+        let Ok(loaded) = self.find("") else { return };
+        self.preparing.store(true, Ordering::SeqCst);
+        // Un échec est sans conséquence : la première réponse sera seulement plus lente.
+        let _ = loaded.engine.prepare(req).await;
+        self.preparing.store(false, Ordering::SeqCst);
+    }
+
     /// Un agent agit avec des outils : sans eux, le modèle ne peut que discuter.
     pub fn supports_tools(&self) -> bool {
         self.loaded().is_some_and(|l| l.package.manifest.as_ref().is_some_and(|m| m.tools))
@@ -370,10 +392,5 @@ mod tests {
         for bad in ["http://192.168.1.4:8123", "https://exemple.com", "http://127.0.0.1.exemple.com", "http://localhost@exemple.com", "http://moi:secret@localhost", "file:///c:/x", "x"] {
             assert!(check_local_url(bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn aucun_moteur_n_est_simule() {
-        assert!(backends().is_empty(), "un moteur réel vient d'être intégré : mettre ce test et docs/MOCHI-BRAIN.md à jour");
     }
 }

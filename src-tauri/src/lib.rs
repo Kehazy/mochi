@@ -112,6 +112,14 @@ pub fn run() {
             let approvals = Arc::new(Approvals::default());
             let sink = Arc::new(WindowSink { app: app.handle().clone(), store: store.clone() });
             let agent = agent::Agent::new(store.clone(), secrets.clone(), approvals.clone(), sink);
+            // Livré avec l'installateur Windows. Absent d'une version de développement, sauf si ce dossier est donné.
+            #[cfg(debug_assertions)]
+            let llama = std::env::var_os("MOCHI_LLAMA_DIR").map(PathBuf::from);
+            #[cfg(not(debug_assertions))]
+            let llama = app.path().resource_dir().ok().map(|d| d.join("llama"));
+            if let Some(server) = llama.map(|d| d.join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" })).filter(|p| p.is_file()) {
+                agent.brain.register(Arc::new(mochi_brain::llama::LlamaCpp { server }));
+            }
             let team = team::Team::new(agent.clone())?;
             let (a, t) = (agent.clone(), team.clone());
             security::screen::on_stop(Box::new(move || {

@@ -401,7 +401,11 @@ pub async fn brain_forget(state: App<'_>, path: String) -> Result<()> {
 
 #[tauri::command]
 pub async fn brain_load(state: App<'_>) -> Result<()> {
-    state.agent.brain.load().await
+    state.agent.brain.load().await?;
+    // En arrière-plan : on peut déjà écrire, la demande attendra son tour.
+    let agent = state.agent.clone();
+    tokio::spawn(async move { agent.prepare_brain().await });
+    Ok(())
 }
 
 #[tauri::command]

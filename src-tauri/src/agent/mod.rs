@@ -105,6 +105,22 @@ impl Agent {
         providers::build(settings, id, key, self.http.clone())
     }
 
+    /// Fait lire d'avance à Mochi Brain la consigne et les outils d'une conversation.
+    pub async fn prepare_brain(&self) -> Result<()> {
+        let settings = self.exec.store.settings()?;
+        let tools = if self.brain.supports_tools() { tools::active(&settings).iter().map(|(_, t)| t.spec()).collect() } else { vec![] };
+        let req = ChatRequest {
+            model: String::new(),
+            system: brain::system_prompt().into(),
+            messages: vec![],
+            tools,
+            effort: (settings.effort != "auto").then(|| settings.effort.clone()),
+            num_ctx: 0,
+        };
+        self.brain.prepare(&req).await;
+        Ok(())
+    }
+
     /// Place disponible pour une conversation. Celle d'un modèle Mochi Brain vient du modèle lui-même.
     fn context_budget(&self, settings: &Settings) -> usize {
         let own = (settings.provider == mochi_brain::ID).then(|| self.brain.context_length()).flatten();

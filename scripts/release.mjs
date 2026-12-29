@@ -15,12 +15,14 @@ const key = path.join(os.homedir(), ".tauri", "mochi.key");
 if (!env.TAURI_SIGNING_PRIVATE_KEY && fs.existsSync(key)) Object.assign(env, { TAURI_SIGNING_PRIVATE_KEY: key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "" });
 const signed = !!env.TAURI_SIGNING_PRIVATE_KEY;
 
-let command = "npx tauri build";
-if (signed) {
-  const extra = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mochi-release-")), "signature.json");
-  fs.writeFileSync(extra, JSON.stringify({ bundle: { createUpdaterArtifacts: true } }));
-  command += ` --config "${extra}"`;
+// Le moteur de Mochi Brain : préparé ici, car il pèse trop lourd pour le dépôt.
+if (!fs.existsSync("src-tauri/llama/llama-server.exe")) {
+  const { status } = spawnSync("node scripts/llama.mjs", { shell: true, stdio: "inherit" });
+  if (status !== 0) process.exit(status ?? 1);
 }
+const extra = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "mochi-release-")), "publication.json");
+fs.writeFileSync(extra, JSON.stringify({ bundle: { resources: { "llama/*": "llama/" }, ...(signed ? { createUpdaterArtifacts: true } : {}) } }));
+const command = `npx tauri build --config "${extra}"`;
 const { status } = spawnSync(command, { shell: true, stdio: "inherit", env });
 if (status !== 0) process.exit(status ?? 1);
 

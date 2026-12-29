@@ -8,6 +8,8 @@ pub struct ChatCompletions {
     pub base: String,
     pub key: String,
     pub id: String,
+    /// Champs ajoutés à chaque demande, propres à un moteur local.
+    pub extra: Value,
 }
 
 pub(crate) fn body(req: &ChatRequest, id: &str) -> Value {
@@ -73,6 +75,10 @@ pub(crate) fn body(req: &ChatRequest, id: &str) -> Value {
                 "name": t.name, "description": t.description, "parameters": t.schema
             }}))
             .collect::<Vec<_>>());
+    }
+    if id == crate::mochi_brain::ID {
+        // Réfléchir avant chaque geste prendrait plusieurs minutes sur un PC : seulement si l'utilisateur le demande.
+        body["chat_template_kwargs"] = json!({"enable_thinking": req.effort.as_deref() == Some("high")});
     }
     if let (Some(effort), "openrouter") = (&req.effort, id) {
         body["reasoning"] = json!({"effort": effort});
@@ -161,11 +167,15 @@ impl Accumulator {
 #[async_trait]
 impl Provider for ChatCompletions {
     async fn stream(&self, req: &ChatRequest, on_delta: DeltaSink<'_>) -> Result<Completion, ProviderError> {
+        let mut body = body(req, &self.id);
+        for (k, v) in self.extra.as_object().into_iter().flatten() {
+            body[k] = v.clone();
+        }
         let resp = self
             .http
             .post(format!("{}/chat/completions", self.base))
             .bearer_auth(&self.key)
-            .json(&body(req, &self.id))
+            .json(&body)
             .send()
             .await
             .map_err(network)?;

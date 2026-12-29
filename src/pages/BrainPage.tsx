@@ -16,7 +16,7 @@ const tabs: { id: Tab; name: string }[] = [
 ];
 
 const states: Record<BrainStatus["state"], { title: string; text: string; mood: Mood }> = {
-  absent: { title: tr("Pas encore de modèle", "No model yet"), text: tr("Mochi Brain est le futur modèle local de MOCHI. Il n'est pas livré avec cette version. En attendant, MOCHI travaille avec vos autres fournisseurs.", "Mochi Brain is MOCHI's future local model. It does not come with this version. Until then, MOCHI works with your other providers."), mood: "waiting" },
+  absent: { title: tr("Pas encore de modèle", "No model yet"), text: tr("Mochi Brain fait travailler MOCHI avec un modèle installé sur ce PC, sans clé. Le modèle est à part : indiquez son dossier. En attendant, MOCHI travaille avec vos autres fournisseurs.", "Mochi Brain lets MOCHI work with a model installed on this PC, without a key. The model is separate: point to its folder. Until then, MOCHI works with your other providers."), mood: "waiting" },
   unloaded: { title: tr("Installé, au repos", "Installed, at rest"), text: tr("Le modèle est sur ce PC. Chargez-le pour vous en servir.", "The model is on this PC. Load it to use it."), mood: "idle" },
   loading: { title: tr("Chargement", "Loading"), text: tr("MOCHI vérifie les fichiers, puis prépare le modèle. Cela peut prendre quelques minutes.", "MOCHI checks the files, then prepares the model. This may take a few minutes."), mood: "thinking" },
   ready: { title: tr("Prêt", "Ready"), text: tr("Le modèle répond sur ce PC. Rien n'est envoyé ailleurs.", "The model answers on this PC. Nothing is sent elsewhere."), mood: "idle" },
@@ -87,6 +87,7 @@ function Dashboard({ status, busy, act, show }: Shared & { show: (t: Tab) => voi
         <Line name={tr("Réponses sur ce PC", "Answers on this PC")}>
           {status.inference_error ? <span className="text-danger">{status.inference_error}</span>
             : status.state !== "ready" ? tr("Indisponibles tant qu'aucun modèle n'est chargé", "Unavailable until a model is loaded")
+            : status.preparing ? tr("Lit les consignes de MOCHI. Vous pouvez déjà écrire, la première réponse attendra un peu.", "Reading MOCHI's instructions. You can already write, the first answer will wait a little.")
             : status.active_requests ? tr(`${status.active_requests} en cours`, `${status.active_requests} in progress`) : tr("Disponibles", "Available")}
         </Line>
         <Line name={tr("Moteur d'inférence", "Inference engine")}>{status.runtimes.join(", ") || tr("Aucun dans cette version de MOCHI", "None in this version of MOCHI")}</Line>
@@ -115,6 +116,7 @@ function ModelCard({ m, status, busy, act }: Shared & { m: BrainModel }) {
           <>
             <Line name={tr("Taille", "Size")}>{fileSize(m.size)}</Line>
             <Line name={tr("Contexte", "Context")}>{tr(`${m.manifest.context_length.toLocaleString("fr")} jetons`, `${m.manifest.context_length.toLocaleString("en")} tokens`)}</Line>
+            {m.manifest.license && <Line name={tr("Origine et licence", "Origin and license")}>{m.manifest.license}</Line>}
             <Line name={tr("Sait utiliser", "Can use")}>{[m.manifest.tools && tr("les outils", "tools"), m.manifest.images && tr("les images", "images")].filter(Boolean).join(", ") || tr("le texte seulement", "text only")}</Line>
           </>
         )}
@@ -151,7 +153,7 @@ function Training({ status }: { status: BrainStatus }) {
   const versions = status.models.filter((m) => m.manifest);
   return (
     <>
-      <p className="max-w-prose text-muted">{tr("L'entraînement arrivera avec Mochi Brain. Rien ne s'entraîne aujourd'hui, et une nouvelle version ne remplacera jamais celle que vous utilisez sans votre accord.", "Training will come with Mochi Brain. Nothing is being trained today, and a new version will never replace the one you use without your approval.")}</p>
+      <p className="max-w-prose text-muted">{tr("MOCHI ne sait pas encore entraîner un modèle. Rien ne s'entraîne aujourd'hui, et une nouvelle version ne remplacera jamais celle que vous utilisez sans votre accord.", "MOCHI cannot train a model yet. Nothing is being trained today, and a new version will never replace the one you use without your approval.")}</p>
       <dl className="mt-6">
         <Line name={tr("Sessions", "Sessions")}><span className="text-muted">{missing}</span></Line>
         <Line name={tr("Données", "Datasets")}><span className="text-muted">{missing}</span></Line>

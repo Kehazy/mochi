@@ -73,7 +73,7 @@ For a team mission, open **Team** and choose a shared folder. A stopped or inter
 
 **Providers:** Anthropic, OpenAI, xAI, OpenRouter, Groq, and Ollama locally, without a key, with a model that supports tools.
 
-**Mochi Brain:** the page is ready for MOCHI's future local model, which is not available yet. The expected format is described in [Mochi Brain](docs/MOCHI-BRAIN.md) (in French).
+**Mochi Brain:** on Windows, MOCHI runs a model on your PC, with no key and nothing sent, thanks to llama.cpp. The model is separate: add its folder on the **Mochi Brain** page, then load it. The format is described in [Mochi Brain](docs/MOCHI-BRAIN.md) (in French).
 
 **Learning:** MOCHI keeps your corrections, reviews difficult work and studies your documents (PDF, .docx, text). The **Learning** page shows what it suggests: nothing applies before you approve it, and it never touches its own code without asking you.
 

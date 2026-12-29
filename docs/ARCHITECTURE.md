@@ -72,7 +72,7 @@ Mémoires : personnelle (visible par l'agent seul) et partagée. Au début d'une
 | OpenAI | Responses, `store: false` (les modèles récents refusent les outils sur Chat Completions) |
 | xAI, OpenRouter, Groq | Chat Completions |
 | Ollama | `/api/chat`, pour pouvoir fixer `num_ctx` |
-| Mochi Brain | Aucun pour l'instant : voir [MOCHI-BRAIN.md](MOCHI-BRAIN.md) |
+| Mochi Brain | Chat Completions, vers un `llama-server` lancé par MOCHI : voir [MOCHI-BRAIN.md](MOCHI-BRAIN.md) |
 
 Les modèles Claude récents lient leur raisonnement à l'historique exact. L'historique est donc en ajout seul : la consigne est fixe, et la date, le dossier et les souvenirs sont joints au dernier message. Un compactage retire tout le raisonnement antérieur. Pour les modèles Claude qui le permettent, le repli automatique côté serveur (`fallbacks`) est activé : une demande déclinée par un filtre de sécurité peut être reprise par un autre modèle Claude.
 
