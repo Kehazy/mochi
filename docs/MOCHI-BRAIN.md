@@ -1,6 +1,8 @@
 # Mochi Brain : le modèle local
 
-**État : MOCHI pour Windows contient le moteur llama.cpp. Le modèle est à part.** L'entraînement n'existe pas : la page le dit, et rien n'est simulé.
+**État : MOCHI pour Windows contient le moteur llama.cpp. Le modèle est à part.** L'entraînement n'existe pas, et rien n'est simulé.
+
+Pour l'utilisateur, Mochi Brain est un modèle comme un autre, sans clé : il se choisit dans la liste sous le message, qui permet aussi d'ajouter un dossier. MOCHI le charge dès qu'il est choisi, et à l'ouverture s'il l'est déjà. Choisir un autre fournisseur le décharge. Les dossiers se retirent dans Paramètres, Modèles IA.
 
 Ce document s'adresse à qui prépare un modèle. L'état de l'application avant ce travail est décrit dans [AUDIT.md](AUDIT.md).
 
@@ -77,7 +79,7 @@ Un type implémente `Backend` (charger), un autre `Engine` (répondre, libérer)
 ## Ce que MOCHI fait déjà
 
 - **Avant de charger** : dossier local, manifeste, chemins, types de fichiers, tailles, empreintes, version de MOCHI, moteur disponible. Chaque problème s'affiche en clair.
-- **Cycle de vie** : un seul modèle chargé à la fois, pas de déchargement pendant une réponse, une panique du moteur au chargement devient une erreur affichée.
+- **Cycle de vie** : chargement automatique à la première demande (`Brain::wake`), un seul modèle chargé à la fois, pas de déchargement pendant une réponse, une panique du moteur au chargement devient une erreur affichée.
 - **Agents** : aucun changement. Un agent qui suit le réglage général utilise Mochi Brain dès qu'il est choisi, et sa fiche peut imposer un autre modèle. Consignes, outils et accords restent les mêmes.
 - **Versions** : ajouter un dossier ne change pas la version utilisée. Seul l'utilisateur la choisit, et rien n'est effacé du disque.
 
@@ -97,7 +99,7 @@ Si l'utilisateur coupe la mémoire, ces méthodes ne renvoient plus rien.
 
 ## Entraînement
 
-Rien n'est prévu côté moteur : l'interface affiche « Indisponible ». Règles à respecter le jour venu :
+Rien n'est prévu, ni dans le moteur, ni dans l'interface. Règles à respecter le jour venu :
 
 - partir de `BrainMemory::validated` et de données choisies par l'utilisateur, jamais des conversations sans son accord ;
 - écrire le résultat dans un **nouveau dossier**, avec un nouveau numéro de version, sans toucher au modèle utilisé ;

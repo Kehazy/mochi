@@ -114,6 +114,8 @@ pub async fn save_settings(app: AppHandle, state: App<'_>, settings: Settings) -
     settings.validate().map_err(AppError::Msg)?;
     // Le secret d'un connecteur supprimé, ou dont l'adresse change, ne doit pas rester utilisable.
     let before = state.store.settings()?;
+    let brain = |s: &Settings| (s.provider == mochi_brain::ID).then(|| s.model());
+    let brain_changed = brain(&before) != brain(&settings);
     for old in before.mcp_servers.iter().filter(|old| !settings.mcp_servers.iter().any(|m| m.same_target(old))) {
         state.secrets.delete(&format!("mcp:{}", old.id)).map_err(AppError::Msg)?;
     }
@@ -125,6 +127,9 @@ pub async fn save_settings(app: AppHandle, state: App<'_>, settings: Settings) -
         }
     }
     state.store.save_settings(&settings)?;
+    if brain_changed {
+        follow_brain(&state);
+    }
     let before = crate::i18n::code();
     crate::i18n::set(&settings.language);
     if crate::i18n::code() != before {
@@ -162,6 +167,8 @@ pub async fn set_secret(app: AppHandle, state: App<'_>, name: String, value: Str
     }
     if provider.is_some() {
         state.agent.adapt_to_keys(new).await?;
+        // Une nouvelle clé peut changer de fournisseur.
+        follow_brain(&state);
     }
     snapshot(&app, &state)
 }
@@ -173,6 +180,7 @@ pub async fn add_key(app: AppHandle, state: App<'_>, value: String) -> Result<Bo
         return Err(AppError::msg(tr!("La clé contient des espaces ou des caractères invalides.", "The key contains spaces or invalid characters.")));
     }
     state.agent.add_key(&value).await?;
+    follow_brain(&state);
     snapshot(&app, &state)
 }
 
@@ -372,9 +380,15 @@ pub async fn brain_status(state: App<'_>) -> Result<mochi_brain::Status> {
     state.agent.brain.status()
 }
 
-/// Fait choisir un dossier de modèle. Rien n'est téléchargé ni copié. `false` si l'utilisateur annule.
+/// En arrière-plan : on peut déjà écrire, la demande attendra son tour.
+fn follow_brain(state: &AppState) {
+    let agent = state.agent.clone();
+    tokio::spawn(async move { agent.follow_brain().await });
+}
+
+/// Fait choisir un dossier de modèle. Rien n'est téléchargé ni copié. Rien si l'utilisateur annule.
 #[tauri::command]
-pub async fn brain_add(app: AppHandle, state: App<'_>) -> Result<bool> {
+pub async fn brain_add(app: AppHandle, state: App<'_>) -> Result<Option<mochi_brain::package::Package>> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let mut dialog = app.dialog().file().set_title(tr!("Choisir le dossier d'un modèle Mochi Brain", "Choose the folder of a Mochi Brain model"));
     if let Some(dir) = mochi_brain::start_folder(&state.store.brain_library()?) {
@@ -383,34 +397,18 @@ pub async fn brain_add(app: AppHandle, state: App<'_>) -> Result<bool> {
     dialog.pick_folder(move |p| {
         let _ = tx.send(p);
     });
-    let Some(picked) = rx.await.ok().flatten() else { return Ok(false) };
+    let Some(picked) = rx.await.ok().flatten() else { return Ok(None) };
     let path = picked.into_path().map_err(|e| AppError::msg(e.to_string()))?;
-    state.agent.brain.add_folder(&path.to_string_lossy())?;
-    Ok(true)
+    state.agent.brain.add_folder(&path.to_string_lossy()).map(Some)
 }
 
-#[tauri::command]
-pub async fn brain_select(state: App<'_>, path: String) -> Result<()> {
-    state.agent.brain.select(&path)
-}
-
+/// Retire un modèle de la liste. Ses fichiers restent sur le disque.
 #[tauri::command]
 pub async fn brain_forget(state: App<'_>, path: String) -> Result<()> {
+    if state.store.brain_library()?.active == path {
+        state.agent.brain.unload().await?;
+    }
     state.agent.brain.forget(&path)
-}
-
-#[tauri::command]
-pub async fn brain_load(state: App<'_>) -> Result<()> {
-    state.agent.brain.load().await?;
-    // En arrière-plan : on peut déjà écrire, la demande attendra son tour.
-    let agent = state.agent.clone();
-    tokio::spawn(async move { agent.prepare_brain().await });
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn brain_unload(state: App<'_>) -> Result<()> {
-    state.agent.brain.unload().await
 }
 
 #[tauri::command]

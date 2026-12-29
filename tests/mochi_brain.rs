@@ -36,10 +36,13 @@ struct Double {
     seen: Arc<Mutex<Vec<ChatRequest>>>,
     unloaded: Arc<AtomicBool>,
     delay: Duration,
+    /// Durée d'un chargement.
+    start: Duration,
+    loads: Arc<AtomicUsize>,
 }
 
 fn double(script: impl Fn(&ChatRequest) -> Result<Completion, ProviderError> + Send + Sync + 'static) -> Double {
-    Double { script: Arc::new(script), seen: Arc::default(), unloaded: Arc::default(), delay: Duration::ZERO }
+    Double { script: Arc::new(script), seen: Arc::default(), unloaded: Arc::default(), delay: Duration::ZERO, start: Duration::ZERO, loads: Arc::default() }
 }
 
 #[async_trait]
@@ -50,6 +53,8 @@ impl Backend for Double {
     async fn load(&self, package: &Package, _: Arc<dyn BrainMemory>) -> Result<Arc<dyn Engine>, String> {
         // Le moteur reçoit un paquet déjà vérifié, et les réglages que MOCHI n'interprète pas.
         assert!(package.file("poids.bin").unwrap().is_file());
+        self.loads.fetch_add(1, Ordering::SeqCst);
+        tokio::time::sleep(self.start).await;
         match package.manifest.as_ref().unwrap().options["panne"].as_str() {
             Some("panique") => panic!("panne du moteur"),
             Some(e) => Err(e.into()),
@@ -136,7 +141,7 @@ async fn le_fournisseur_est_inscrit_et_sans_modele_rien_n_est_simule() {
     s.provider = mochi_brain::ID.into();
     s.validate().unwrap();
     r.store.save_settings(&s).unwrap();
-    assert!(r.agent.start(&r.conv, "Bonjour").unwrap_err().to_string().contains("Mochi Brain"));
+    assert!(r.agent.start(&r.conv, "Bonjour").unwrap_err().to_string().contains("n'est plus sur ce PC"));
     s.provider = "anthropic".into();
     r.store.save_settings(&s).unwrap();
     assert_eq!(r.go("Bonjour", allow).await.run.status, "completed");
@@ -148,31 +153,76 @@ async fn charge_repond_puis_change_de_fournisseur() {
     let mut r = installed(&d, |_| {}).await;
     assert_eq!(r.agent.brain.status().unwrap().state, "unloaded");
     assert_eq!(r.agent.brain.list().unwrap()[0].id, "Essai-1.0");
-    assert!(r.agent.start(&r.conv, "x").is_err(), "installé, mais pas chargé");
 
-    r.agent.brain.load().await.unwrap();
+    // Choisi mais pas chargé : la première demande le charge, et le dit.
+    let f = r.go("Bonjour", allow).await;
     let status = r.agent.brain.status().unwrap();
     assert_eq!((status.state, status.loaded.as_deref()), ("ready", Some("Essai-1.0")));
     assert!(r.agent.brain.load().await.is_err(), "déjà chargé");
-    let f = r.go("Bonjour", allow).await;
+    assert!(f.events.iter().any(|e| matches!(e, mochi_lib::events::AgentEvent::Phase { detail, .. } if detail.contains("Mochi Brain démarre"))));
     assert_eq!((f.run.status.as_str(), f.run.usage.input_tokens), ("completed", 7));
     assert!(f.events.iter().any(|e| matches!(e, mochi_lib::events::AgentEvent::TextDelta { text } if text.contains("ce PC"))));
     assert_eq!(r.count(), 0, "aucune requête réseau");
 
-    // Un autre modèle que celui chargé n'est pas remplacé en silence.
+    // Un modèle absent de ce PC n'est pas remplacé en silence.
     let mut s = r.store.settings().unwrap();
     s.models.insert(mochi_brain::ID.into(), "Essai-2.0".into());
     r.store.save_settings(&s).unwrap();
-    assert!(r.agent.start(&r.conv, "x").unwrap_err().to_string().contains("Essai-1.0"));
+    assert!(r.agent.start(&r.conv, "x").unwrap_err().to_string().contains("Essai-2.0 n'est plus sur ce PC"));
+    // Ajouté, il prend la place de l'autre à la demande suivante.
+    r.agent.brain.add_folder(&package(&r.dir, "2.0", |_| {})).unwrap();
+    assert_eq!(r.go("x", allow).await.run.status, "completed");
+    assert!(d.unloaded.load(Ordering::SeqCst));
+    assert_eq!(r.agent.brain.status().unwrap().loaded.as_deref(), Some("Essai-2.0"));
 
     s.provider = "ollama".into();
     r.store.save_settings(&s).unwrap();
     r.go("x", allow).await;
-    assert!(r.count() >= 1 && d.seen.lock().unwrap().len() == 1);
+    assert!(r.count() >= 1 && d.seen.lock().unwrap().len() == 2);
 
-    r.agent.brain.unload().await.unwrap();
-    assert!(d.unloaded.load(Ordering::SeqCst));
+    // Suivre le réglage libère la mémoire quand un autre fournisseur est choisi, et charge d'avance dans l'autre sens.
+    r.agent.follow_brain().await;
     assert_eq!(r.agent.brain.status().unwrap().state, "unloaded");
+    s.provider = mochi_brain::ID.into();
+    r.store.save_settings(&s).unwrap();
+    r.agent.follow_brain().await;
+    assert!(r.agent.brain.awake("Essai-2.0"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn changer_de_fournisseur_libere_la_memoire_apres_la_reponse() {
+    let mut d = double(|_| Ok(say("Fini.")));
+    d.delay = Duration::from_millis(1200);
+    let mut r = installed(&d, |_| {}).await;
+    r.agent.start(&r.conv, "x").unwrap();
+    let t = Instant::now();
+    while r.agent.brain.status().unwrap().active_requests == 0 {
+        assert!(t.elapsed() < Duration::from_secs(10));
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let mut s = r.store.settings().unwrap();
+    s.provider = "ollama".into();
+    r.store.save_settings(&s).unwrap();
+    r.agent.follow_brain().await;
+    assert_eq!(r.wait(allow).await.run.status, "completed", "la réponse en cours n'est pas coupée");
+    assert_eq!(r.agent.brain.status().unwrap().state, "unloaded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn arreter_pendant_le_chargement_ne_bloque_rien() {
+    let mut d = double(|_| Ok(say("Prêt.")));
+    d.start = Duration::from_millis(1500);
+    let mut r = installed(&d, |_| {}).await;
+    r.agent.start(&r.conv, "x").unwrap();
+    let t = Instant::now();
+    while r.agent.brain.status().unwrap().state != "loading" {
+        assert!(t.elapsed() < Duration::from_secs(10));
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(r.agent.stop(&r.conv));
+    assert_eq!(r.wait(allow).await.run.status, "cancelled");
+    assert_eq!(r.go("y", allow).await.run.status, "completed");
+    assert_eq!(d.loads.load(Ordering::SeqCst), 1, "le chargement commencé a servi");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -387,12 +437,15 @@ async fn chaque_agent_peut_avoir_son_modele() {
     let team = Team::new(r.agent.clone()).unwrap();
     let tester = r.store.agents().unwrap().into_iter().find(|a| a.name == "Tester").unwrap();
     team.save_agent(Profile { provider: mochi_brain::ID.into(), model: "Essai-1.0".into(), ..tester }).unwrap();
-    // Pas chargé : seul cet agent manque, et la mission dit pourquoi.
+    // Modèle retiré : seul cet agent manque, et la mission dit pourquoi.
+    let path = r.agent.brain.status().unwrap().active;
+    r.agent.brain.forget(&path).unwrap();
     let m = team.start("x", None, TeamLimits::default()).unwrap();
     assert_eq!(m.members.len(), 6);
-    assert!(r.store.team_messages(&m.id).unwrap().iter().any(|x| x.content.contains("Tester") && x.content.contains("Mochi Brain")));
+    assert!(r.store.team_messages(&m.id).unwrap().iter().any(|x| x.content.contains("Tester") && x.content.contains("n'est plus sur ce PC")));
     team.stop(&m.id);
-    r.agent.brain.load().await.unwrap();
+    // Installé, même au repos, il compte : il se chargera à sa première demande.
+    r.agent.brain.add_folder(&path).unwrap();
     let m = team.start("y", None, TeamLimits::default()).unwrap();
     assert_eq!(m.members.len(), 7);
     team.stop(&m.id);

@@ -1,6 +1,7 @@
 import { Check, ExternalLink, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AddKey } from "../components/AddKey";
+import { LocalModels } from "../components/LocalModels";
 import { ModelPicker } from "../components/ModelPicker";
 import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui";
 import { Updates } from "../components/Updates";
@@ -110,7 +111,7 @@ const vaults: Record<Bootstrap["os"], [string, string]> = {
 };
 
 function Models() {
-  const { boot, saveSettings, show } = useApp();
+  const { boot, saveSettings } = useApp();
   const vault = vaults[boot!.os];
   return (
     <>
@@ -120,10 +121,8 @@ function Models() {
         <AddKey />
       </section>
       <div className="space-y-4">{boot!.providers.filter((p) => p.id !== BRAIN).map((p) => <Provider key={p.id} info={p} />)}</div>
+      <LocalModels />
       <div className="mt-6">
-        <Row title="Mochi Brain" hint={tr("Le modèle local de MOCHI se gère dans sa propre page.", "MOCHI's local model is managed on its own page.")}>
-          <Button onClick={() => show("brain")}>{tr("Ouvrir", "Open")}</Button>
-        </Row>
         <Row title={tr("Effort de réflexion", "Reasoning effort")} hint={tr("Plus d'effort : meilleurs résultats sur les tâches difficiles, mais plus lent et plus cher. Appliqué par Anthropic, OpenAI et OpenRouter, si le modèle le permet.", "More effort gives better results on hard tasks, but is slower and more expensive. Applied by Anthropic, OpenAI and OpenRouter when the model supports it.")}>
           <Select value={boot!.settings.effort} aria-label={tr("Effort de réflexion", "Reasoning effort")} onChange={(e) => void saveSettings({ effort: e.target.value as Settings["effort"] })}>
             <option value="auto">{tr("Réglage du modèle", "Model default")}</option>

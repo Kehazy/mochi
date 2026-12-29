@@ -114,7 +114,7 @@ export function MessageList({ session }: { session: Session }) {
             <div role="status" className="flex items-center gap-3 text-muted">
               <Mochi mood={moodOf(session)} size={30} />
               <span className="min-w-0 truncate">
-                {phases[session.phase ?? "thinking"]}
+                {session.phase === "thinking" && session.phaseDetail ? session.phaseDetail : phases[session.phase ?? "thinking"]}
                 {session.phase === "tool" && session.phaseDetail ? `${tr(" :", ":")} ${session.phaseDetail}` : "…"}
               </span>
             </div>

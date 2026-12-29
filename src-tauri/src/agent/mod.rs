@@ -108,7 +108,7 @@ impl Agent {
     /// Fait lire d'avance à Mochi Brain la consigne et les outils d'une conversation.
     pub async fn prepare_brain(&self) -> Result<()> {
         let settings = self.exec.store.settings()?;
-        let tools = if self.brain.supports_tools() { tools::active(&settings).iter().map(|(_, t)| t.spec()).collect() } else { vec![] };
+        let tools = if self.brain.supports_tools(&settings.model()) { tools::active(&settings).iter().map(|(_, t)| t.spec()).collect() } else { vec![] };
         let req = ChatRequest {
             model: String::new(),
             system: brain::system_prompt().into(),
@@ -121,9 +121,24 @@ impl Agent {
         Ok(())
     }
 
+    /// Suit le réglage général : charge Mochi Brain s'il est choisi, pour qu'il soit prêt au premier message,
+    /// et libère la mémoire sinon. Un échec sera expliqué à la première demande.
+    pub async fn follow_brain(&self) {
+        let chosen = || self.exec.store.settings().ok().filter(|s| s.provider == mochi_brain::ID).map(|s| s.model());
+        if let Some(model) = chosen() {
+            if matches!(self.brain.wake(&model).await, Ok(true)) && chosen().as_ref() == Some(&model) {
+                let _ = self.prepare_brain().await;
+            }
+        }
+        // Peut avoir changé pendant le chargement. Une réponse en cours se termine d'abord.
+        while chosen().is_none() && self.brain.unload().await.is_err() {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
     /// Place disponible pour une conversation. Celle d'un modèle Mochi Brain vient du modèle lui-même.
     fn context_budget(&self, settings: &Settings) -> usize {
-        let own = (settings.provider == mochi_brain::ID).then(|| self.brain.context_length()).flatten();
+        let own = (settings.provider == mochi_brain::ID).then(|| self.brain.context_length(&settings.model())).flatten();
         own.unwrap_or_else(|| settings.context_budget())
     }
 
@@ -498,7 +513,9 @@ impl Agent {
 
         let (mut attempt, mut stripped, mut forced, mut blind) = (0, false, false, false);
         loop {
-            self.exec.emit(conv, AgentEvent::Phase { phase: "thinking", detail: String::new() });
+            let asleep = settings.provider == mochi_brain::ID && !self.brain.awake(&settings.model());
+            let detail = if asleep { tr!("Mochi Brain démarre, la première réponse prend une à deux minutes", "Mochi Brain is starting, the first answer takes one to two minutes").into() } else { String::new() };
+            self.exec.emit(conv, AgentEvent::Phase { phase: "thinking", detail });
             let mut messages = brain::prepare(&rows, marks);
             if blind {
                 brain::without_images(&mut messages);

@@ -23,7 +23,9 @@ function Welcome({ pick }: { pick: (t: string) => void }) {
         <h1 className="mt-6 text-3xl font-semibold tracking-tight">{tr("Que faut-il faire ?", "What needs doing?")}</h1>
         {missingKey || !models[provider] ? (
           <div className="mt-5 rounded-2xl border border-line bg-panel p-5">
-            <p className="mb-3">{missingKey ? tr("Pour commencer, collez la clé de votre fournisseur d'IA. Ollama fonctionne sans clé, sur votre machine.", "To get started, paste the key from your AI provider. Ollama works without a key, on your own machine.") : tr(`Choisissez un modèle ${info.name} pour commencer.`, `Choose a model from ${info.name} to get started.`)}</p>
+            <p className="mb-3">{missingKey ? boot!.os === "Windows"
+              ? tr("Pour commencer, collez la clé de votre fournisseur d'IA. Sans clé, choisissez Mochi Brain dans la liste des modèles, sous le message.", "To get started, paste the key from your AI provider. Without a key, choose Mochi Brain in the model list, below the message.")
+              : tr("Pour commencer, collez la clé de votre fournisseur d'IA. Ollama fonctionne sans clé, sur votre machine.", "To get started, paste the key from your AI provider. Ollama works without a key, on your own machine.") : tr(`Choisissez un modèle ${info.name} pour commencer.`, `Choose a model from ${info.name} to get started.`)}</p>
             {missingKey && <AddKey />}
             <Button tone={missingKey ? "plain" : "primary"} className="mt-4" onClick={() => show("settings", "models")}><KeyRound size={16} /> {tr("Configurer un modèle", "Set up a model")}</Button>
           </div>

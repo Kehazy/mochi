@@ -105,6 +105,8 @@ pub struct Brain {
     state: Mutex<State>,
     uses: Arc<AtomicUsize>,
     preparing: AtomicBool,
+    /// Un seul chargement ou changement de modèle à la fois.
+    turn: Arc<tokio::sync::Mutex<()>>,
     inference_error: Mutex<Option<String>>,
 }
 
@@ -119,7 +121,7 @@ impl Drop for InUse {
 
 impl Brain {
     pub fn new(store: Arc<Store>) -> Arc<Self> {
-        Arc::new(Self { store, backends: RwLock::default(), preparing: AtomicBool::new(false), state: Mutex::new(State::Idle), uses: Arc::default(), inference_error: Mutex::default() })
+        Arc::new(Self { store, backends: RwLock::default(), preparing: AtomicBool::new(false), turn: Arc::default(), state: Mutex::new(State::Idle), uses: Arc::default(), inference_error: Mutex::default() })
     }
 
     /// Ajoute un moteur d'inférence.
@@ -177,7 +179,7 @@ impl Brain {
     }
 
     /// Fait connaître un dossier de modèle. Rien n'est copié, téléchargé ni chargé.
-    pub fn add_folder(&self, raw: &str) -> Result<()> {
+    pub fn add_folder(&self, raw: &str) -> Result<Package> {
         let path = package::check_folder(raw).map_err(AppError::Msg)?.to_string_lossy().into_owned();
         let found = package::read(&path, &self.runtimes());
         // Un modèle incomplet est listé, avec ce qui lui manque. Un dossier sans manifeste lisible n'en est pas un.
@@ -192,7 +194,8 @@ impl Brain {
         if library.active.is_empty() {
             library.active = path;
         }
-        self.store.save_brain_library(&library)
+        self.store.save_brain_library(&library)?;
+        Ok(found)
     }
 
     fn must_be_unloaded(&self) -> Result<()> {
@@ -297,9 +300,59 @@ impl Brain {
 
     // --- Utilisation par les agents
 
-    /// Vérifie que `model` peut répondre, sans rien lancer.
+    /// Modèle installé et utilisable. `model` vide : celui qui a servi en dernier.
+    fn installed(&self, model: &str) -> std::result::Result<Package, ProviderError> {
+        let library = self.store.brain_library().map_err(|e| ProviderError::NotConfigured(e.to_string()))?;
+        let mut models = self.models(&library);
+        // Le même modèle dans deux dossiers : celui qui sert déjà passe d'abord.
+        models.sort_by_key(|p| p.path != library.active);
+        let found = models.into_iter().find(|p| if model.is_empty() { p.path == library.active } else { p.id() == model });
+        let found = found.ok_or_else(|| {
+            ProviderError::NotConfigured(if model.is_empty() {
+                tr!("Aucun modèle Mochi Brain n'est installé. Ajoutez-en un depuis la liste des modèles.", "No Mochi Brain model is installed. Add one from the model list.").into()
+            } else {
+                trf!("Le modèle {model} n'est plus sur ce PC. Choisissez-en un autre, ou ajoutez son dossier depuis la liste des modèles.", "The model {model} is no longer on this PC. Choose another one, or add its folder from the model list.")
+            })
+        })?;
+        match found.problems.first() {
+            Some(e) => Err(ProviderError::NotConfigured(trf!("Mochi Brain ne peut pas utiliser ce modèle. {e}", "Mochi Brain cannot use this model. {e}"))),
+            None => Ok(found),
+        }
+    }
+
+    /// Vérifie que `model` peut servir, sans rien lancer. Il se charge à la première demande.
     pub fn ready(&self, model: &str) -> std::result::Result<(), ProviderError> {
-        self.find(model).map(|_| ())
+        self.installed(model).map(|_| ())
+    }
+
+    /// Vrai si `model` répond déjà, consignes comprises.
+    pub fn awake(&self, model: &str) -> bool {
+        self.find(model).is_ok() && !self.preparing.load(Ordering::SeqCst)
+    }
+
+    /// Charge `model` s'il ne l'est pas, à la place de celui qui l'est. Renvoie vrai s'il vient d'être chargé.
+    pub async fn wake(self: &Arc<Self>, model: &str) -> std::result::Result<bool, ProviderError> {
+        if self.find(model).is_ok() {
+            return Ok(false);
+        }
+        let (brain, model) = (self.clone(), model.to_string());
+        // Tâche séparée : arrêter une demande n'interrompt pas un chargement à moitié fait.
+        let work = tokio::spawn(async move {
+            let _turn = brain.turn.lock().await;
+            if brain.find(&model).is_ok() {
+                return Ok(false);
+            }
+            let wanted = brain.installed(&model)?;
+            let failed = |e: AppError| ProviderError::NotConfigured(trf!("Mochi Brain n'a pas pu être chargé : {e}", "Mochi Brain could not be loaded: {e}"));
+            // Un autre modèle finit d'abord ses réponses.
+            while brain.loaded().is_some() && brain.unload().await.is_err() {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+            brain.select(&wanted.path).map_err(failed)?;
+            brain.load().await.map_err(failed)?;
+            Ok(true)
+        });
+        work.await.map_err(|e| ProviderError::NotConfigured(e.to_string()))?
     }
 
     fn find(&self, model: &str) -> std::result::Result<Loaded, ProviderError> {
@@ -308,7 +361,7 @@ impl Brain {
             State::Ready(l) => Err(ProviderError::NotConfigured(trf!("{model} n'est pas chargé : c'est {} qui l'est. Un seul modèle Mochi Brain peut être chargé à la fois.", "{model} is not loaded: {} is. Only one Mochi Brain model can be loaded at a time.", l.package.id()))),
             State::Loading => Err(ProviderError::NotConfigured(tr!("Mochi Brain est en cours de chargement.", "Mochi Brain is loading.").into())),
             State::Failed(e) => Err(ProviderError::NotConfigured(trf!("Mochi Brain n'a pas pu être chargé : {e}", "Mochi Brain could not be loaded: {e}"))),
-            State::Idle => Err(ProviderError::NotConfigured(tr!("Mochi Brain n'est pas chargé. Ouvrez la page Mochi Brain.", "Mochi Brain is not loaded. Open the Mochi Brain page.").into())),
+            State::Idle => Err(ProviderError::NotConfigured(tr!("Mochi Brain n'est pas chargé.", "Mochi Brain is not loaded.").into())),
         }
     }
 
@@ -332,12 +385,12 @@ impl Brain {
     }
 
     /// Un agent agit avec des outils : sans eux, le modèle ne peut que discuter.
-    pub fn supports_tools(&self) -> bool {
-        self.loaded().is_some_and(|l| l.package.manifest.as_ref().is_some_and(|m| m.tools))
+    pub fn supports_tools(&self, model: &str) -> bool {
+        self.installed(model).is_ok_and(|p| p.manifest.is_some_and(|m| m.tools))
     }
 
-    pub fn context_length(&self) -> Option<usize> {
-        self.loaded().and_then(|l| l.package.manifest.as_ref().map(|m| m.context_length as usize))
+    pub fn context_length(&self, model: &str) -> Option<usize> {
+        self.installed(model).ok()?.manifest.map(|m| m.context_length as usize)
     }
 
     /// Modèles que l'on peut choisir, chargés ou non.

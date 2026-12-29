@@ -120,6 +120,8 @@ pub fn run() {
             if let Some(server) = llama.map(|d| d.join(if cfg!(windows) { "llama-server.exe" } else { "llama-server" })).filter(|p| p.is_file()) {
                 agent.brain.register(Arc::new(mochi_brain::llama::LlamaCpp { server }));
             }
+            let follow = agent.clone();
+            tauri::async_runtime::spawn(async move { follow.follow_brain().await });
             let team = team::Team::new(agent.clone())?;
             let (a, t) = (agent.clone(), team.clone());
             security::screen::on_stop(Box::new(move || {
@@ -157,10 +159,7 @@ pub fn run() {
             commands::learning,
             commands::brain_status,
             commands::brain_add,
-            commands::brain_select,
             commands::brain_forget,
-            commands::brain_load,
-            commands::brain_unload,
             commands::decide_proposal,
             commands::delete_review,
             commands::pick_documents,

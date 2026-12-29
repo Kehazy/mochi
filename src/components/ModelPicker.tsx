@@ -1,7 +1,8 @@
-import { Check, ChevronDown, LoaderCircle, Search } from "lucide-react";
+import { Check, ChevronDown, FolderPlus, LoaderCircle, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../hooks/useApp";
 import { api } from "../services/api";
+import { BRAIN, modelId } from "../services/brain";
 import { tr } from "../services/i18n";
 
 interface Props {
@@ -24,11 +25,13 @@ interface Group {
 
 /** Choix du modèle, à partir de la liste réelle renvoyée par chaque fournisseur. */
 export function ModelPicker({ provider, up, className = "", all, value, onChoose }: Props) {
-  const { boot, saveSettings } = useApp();
+  const { boot, saveSettings, fail } = useApp();
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const [waiting, setWaiting] = useState(0);
   const [query, setQuery] = useState("");
+  /** MOCHI contient de quoi faire tourner un modèle sur ce PC. */
+  const [engine, setEngine] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const settings = boot!.settings;
   const info = boot!.providers.find((p) => p.id === provider)!;
@@ -42,6 +45,7 @@ export function ModelPicker({ provider, up, className = "", all, value, onChoose
     setGroups([]);
     setQuery("");
     setWaiting(ready.length);
+    if (asked.split(",").includes(BRAIN)) api.brainStatus().then((s) => alive && setEngine(s.runtimes.length > 0), fail);
     for (const p of ready) {
       const add = (g: Pick<Group, "models" | "failure">) => {
         if (!alive) return;
@@ -61,12 +65,21 @@ export function ModelPicker({ provider, up, className = "", all, value, onChoose
       alive = false;
       window.removeEventListener("pointerdown", close);
     };
-  }, [open, provider, asked, all]);
+  }, [open, provider, asked, all, fail]);
 
   const choose = (id: string, from = provider) => {
     setOpen(false);
     if (onChoose) return onChoose(id);
     void saveSettings({ ...(all ? { provider: from } : {}), models: { ...settings.models, [from]: id } });
+  };
+  const addLocal = async () => {
+    try {
+      const m = await api.brainAdd();
+      if (m?.problems.length) fail(m.problems.join(" "));
+      else if (m) choose(modelId(m), BRAIN);
+    } catch (e) {
+      fail(e);
+    }
   };
   const q = query.trim().toLowerCase();
   // Le fournisseur utilisé d'abord, puis l'ordre des réglages.
@@ -114,7 +127,9 @@ export function ModelPicker({ provider, up, className = "", all, value, onChoose
             {!ready.length && <p className="px-2.5 py-2 text-[13px] text-danger">{tr(`Ajoutez une clé ${info.name} pour voir ses modèles.`, `Add a key for ${info.name} to see its models.`)}</p>}
             {shown.map((g) => (
               <div key={g.id} role="group" aria-label={g.name}>
-                {all && (g.models.length > 0 || g.failure) && <p className="px-2.5 pb-1 pt-2 text-xs font-medium text-muted">{g.name}</p>}
+                {all && (g.models.length > 0 || g.failure || (g.id === BRAIN && engine && !q)) && (
+                  <p className="px-2.5 pb-1 pt-2 text-xs font-medium text-muted">{g.id === BRAIN ? tr("Mochi Brain, sur ce PC et sans clé", "Mochi Brain, on this PC, no key") : g.name}</p>
+                )}
                 {g.failure && <p className="selectable px-2.5 py-2 text-[13px] text-danger">{g.failure}</p>}
                 {g.models.map((m) => {
                   const selected = m.id === current && g.id === provider;
@@ -135,6 +150,11 @@ export function ModelPicker({ provider, up, className = "", all, value, onChoose
                     </button>
                   );
                 })}
+                {g.id === BRAIN && engine && !q && (
+                  <button type="button" onClick={() => void addLocal()} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-muted hover:bg-line/60 hover:text-ink">
+                    <FolderPlus size={14} className="shrink-0" /> {tr("Ajouter un modèle de ce PC", "Add a model from this PC")}
+                  </button>
+                )}
               </div>
             ))}
             {waiting > 0 && (

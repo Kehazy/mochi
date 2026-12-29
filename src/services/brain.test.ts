@@ -1,15 +1,10 @@
 import { expect, test } from "vitest";
-import { fileSize, modelId, primary } from "./brain";
-import type { BrainModel, BrainStatus } from "./types";
+import { fileSize, modelId } from "./brain";
+import type { BrainModel } from "./types";
 
-const model = (path: string, version?: string) =>
-  ({ path, manifest: version ? { name: "Essai", version } : null, problems: [], warnings: [], missing: [], size: 0 }) as unknown as BrainModel;
-
-test("retrouve le modèle choisi et son identifiant", () => {
-  const status = { active: "b", models: [model("a", "1.0"), model("b", "2.0"), model("c")] } as unknown as BrainStatus;
-  expect(modelId(primary(status)!)).toBe("Essai-2.0");
-  expect(modelId(status.models[2])).toBe("");
-  expect(primary({ ...status, active: "" })).toBeUndefined();
+test("identifie un modèle comme le moteur", () => {
+  expect(modelId({ manifest: { name: "Essai", version: "2.0" } } as unknown as BrainModel)).toBe("Essai-2.0");
+  expect(modelId({ manifest: null } as unknown as BrainModel)).toBe("");
 });
 
 test("affiche une taille lisible", () => {

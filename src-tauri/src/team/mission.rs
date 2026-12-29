@@ -267,8 +267,8 @@ impl Team {
             let ready = self.agent.provider(&own, &own.provider).map(|_| ()).map_err(|e| e.to_string());
             // Un agent sans outils ne pourrait même pas rendre sa tâche.
             let ready = ready.and_then(|_| {
-                if own.provider == mochi_brain::ID && !self.agent.brain.supports_tools() {
-                    return Err(tr!("le modèle Mochi Brain chargé n'utilise pas d'outils", "the loaded Mochi Brain model does not use tools").into());
+                if own.provider == mochi_brain::ID && !self.agent.brain.supports_tools(&own.model()) {
+                    return Err(tr!("son modèle Mochi Brain n'utilise pas d'outils", "its Mochi Brain model does not use tools").into());
                 }
                 Ok(())
             });

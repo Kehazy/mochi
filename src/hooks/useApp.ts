@@ -3,7 +3,7 @@ import { api } from "../services/api";
 import { reduce, toSession, type Session } from "../services/session";
 import type { AgentEvent, Bootstrap, Conversation, Decision, Envelope, Picture, Settings, UpdateInfo } from "../services/types";
 
-export type View = "chat" | "team" | "brain" | "learning" | "settings" | "journal";
+export type View = "chat" | "team" | "learning" | "settings" | "journal";
 export type SettingsTab = "models" | "plugins" | "connectors" | "mcp" | "memory" | "general";
 
 interface AppState {
