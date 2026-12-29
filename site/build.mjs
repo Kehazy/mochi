@@ -83,12 +83,20 @@ function page(lang) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${about}">
-<meta name="theme-color" content="#131214">
+<meta name="theme-color" content="#f4b0b2">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${about}">
 <meta property="og:type" content="website">
-<meta property="og:image" content="${base}/images/${t("banniere", "banner")}.png">
+<meta property="og:site_name" content="MOCHI">
+<meta property="og:url" content="${base}${t("/", "/en")}">
+<meta property="og:locale" content="${t("fr_FR", "en_US")}">
+<meta property="og:image" content="${base}/images/${t("apercu", "preview")}.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${t("Les sept mascottes de MOCHI, alignées.", "The seven MOCHI mascots in a row.")}">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="${base}${t("/", "/en")}">
 <link rel="alternate" hreflang="fr" href="${base}/">
 <link rel="alternate" hreflang="en" href="${base}/en">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -182,7 +190,7 @@ const french = page("fr").replaceAll("« ", "«\u00a0").replace(/ ([»?:])(?=[\s
 await fs.writeFile(`${out}/index.html`, french);
 await fs.writeFile(`${out}/en/index.html`, page("en"));
 for (const file of ["style.css", "main.js", "icon.svg"]) await fs.copyFile(file, `${out}/${file}`);
-for (const name of ["workflow.png", "team.en.png", "banniere.png", "banner.png"]) await fs.writeFile(`${out}/images/${name}`, await image(name));
+for (const name of ["workflow.png", "team.en.png", "apercu.png", "preview.png"]) await fs.writeFile(`${out}/images/${name}`, await image(name));
 const require = createRequire(import.meta.url);
 for (const [to, font] of [["sans", "hanken-grotesk"], ["mono", "jetbrains-mono"]]) {
   const css = require.resolve(`@fontsource-variable/${font}/index.css`);
