@@ -76,6 +76,8 @@ Pour une mission d'équipe, ouvrir **Équipe** et choisir un dossier commun. **L
 
 **Fournisseurs :** Anthropic, OpenAI, xAI, OpenRouter, et Ollama en local, sans clé, avec un modèle qui prend en charge les outils.
 
+**Contrôle de l'écran :** à activer dans **Paramètres > Plugins**. MOCHI regarde une fenêtre, y clique et y tape à votre place, avec votre accord pour chaque application et pour chaque texte. **Ctrl+Alt+S** arrête tout. Il faut un modèle qui lit les images.
+
 **Serveurs MCP :** dans **Paramètres > Serveurs MCP**, ajouter un programme ou une adresse pour donner de nouveaux outils à MOCHI. En équipe, cocher le serveur dans la fiche de chaque agent qui doit s'en servir. Tout envoi demande un accord.
 
 ## Développer
@@ -101,6 +103,7 @@ Test de bout en bout, dans la vraie fenêtre et avec un faux fournisseur local :
 npx tauri build --debug --no-bundle --config tests/e2e/tauri.e2e.json
 node tests/e2e/run.mjs src-tauri/target/debug/mochi.exe captures
 node tests/e2e/team.mjs src-tauri/target/debug/mochi.exe captures
+node tests/e2e/screen.mjs src-tauri/target/debug/mochi.exe captures     # prend la souris une minute
 node tests/e2e/language.mjs src-tauri/target/debug/mochi.exe captures   # aucun texte français en anglais
 ```
 

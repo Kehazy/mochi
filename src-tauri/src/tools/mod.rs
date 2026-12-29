@@ -8,13 +8,14 @@ mod files;
 mod memory;
 mod plan;
 mod project;
+mod screen;
 mod web;
 
 use crate::{
     config::Settings,
     memory::Store,
     planner::Plan,
-    providers::ToolSpec,
+    providers::{Picture, ToolSpec},
     security::{approval::Preview, secrets::SecretStore, Risk},
 };
 use async_trait::async_trait;
@@ -58,15 +59,17 @@ pub struct Assessment {
     pub grant_key: Option<String>,
     /// Empreinte de l'état montré à l'utilisateur, revérifiée juste avant d'agir.
     pub fingerprint: Option<String>,
+    /// Demande un premier accord même en mode automatique, tant que `grant_key` n'est pas accordée.
+    pub first_time: bool,
 }
 
 impl Assessment {
     pub fn safe() -> Self {
-        Self { risk: Risk::Safe, reason: String::new(), preview: Preview::None, grant_key: None, fingerprint: None }
+        Self { risk: Risk::Safe, reason: String::new(), preview: Preview::None, grant_key: None, fingerprint: None, first_time: false }
     }
 
     pub fn ask(risk: Risk, reason: impl Into<String>, preview: Preview) -> Self {
-        Self { risk, reason: reason.into(), preview, grant_key: None, fingerprint: None }
+        Self { risk, reason: reason.into(), preview, grant_key: None, fingerprint: None, first_time: false }
     }
 
     pub fn grant(mut self, key: impl Into<String>) -> Self {
@@ -89,6 +92,8 @@ pub enum Effect {
     Opened { target: String },
     /// Appel d'un outil d'un serveur MCP.
     Mcp { server: String, tool: String },
+    /// Geste ou regard dans une fenêtre de l'utilisateur.
+    Screen { app: String, action: String },
 }
 
 /// Changement d'état de la conversation demandé par un outil.
@@ -104,6 +109,8 @@ pub struct ToolOutput {
     /// L'outil a fonctionné mais le résultat est un échec, par exemple des tests en erreur.
     pub failed: bool,
     pub effects: Vec<Effect>,
+    /// Captures jointes au résultat.
+    pub images: Vec<Picture>,
     pub signal: Option<Signal>,
 }
 
@@ -197,6 +204,14 @@ pub fn plugins() -> Vec<Plugin> {
             description: tr!("Ouvre des sites dans votre navigateur et des applications du menu Démarrer.", "Opens websites in your browser and applications from the Start menu."),
             core: false,
             tools: vec![Arc::new(computer::OpenUrl), Arc::new(computer::OpenApp)],
+        },
+        // Désactivé tant que l'utilisateur ne l'active pas : voir `Settings::plugin`.
+        Plugin {
+            id: "screen",
+            name: tr!("Contrôle de l'écran", "Screen control"),
+            description: tr!("Regarde une fenêtre, y clique et y tape à votre place. Votre accord est demandé pour chaque application, et pour chaque texte tapé, même en mode automatique. Ctrl+Alt+S arrête tout.", "Looks at a window, clicks and types in it for you. Your approval is requested for each application, and for each text typed, even in automatic mode. Ctrl+Alt+S stops everything."),
+            core: false,
+            tools: screen::all(),
         },
         // Ses outils viennent des serveurs, au début de chaque tâche : voir `mcp`.
         Plugin {

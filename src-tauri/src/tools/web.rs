@@ -371,7 +371,7 @@ impl Tool for HttpRequest {
             text,
             failed: !(status.is_success() || status.is_redirection()),
             effects: vec![Effect::HttpSent { method: p.method.to_string(), url: shown, status: status.as_u16() }],
-            signal: None,
+            ..Default::default()
         })
     }
 }

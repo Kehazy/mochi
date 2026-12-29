@@ -1,5 +1,5 @@
 import {
-  AppWindow, Ban, Brain, Check, ChevronRight, CircleSlash, ExternalLink, FilePen, FileText, Folder, Globe, ListTodo, LoaderCircle, Plug, Search,
+  AppWindow, Ban, Brain, Check, ChevronRight, CircleSlash, ExternalLink, Eye, FilePen, FileText, Folder, Globe, Keyboard, ListTodo, LoaderCircle, MousePointerClick, Plug, Search,
   Stethoscope, Terminal, Trash2, X, type LucideIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -10,7 +10,7 @@ import { tr } from "../services/i18n";
 const icons: Record<string, LucideIcon> = {
   update_plan: ListTodo, set_workspace: Folder, list_dir: Folder, read_file: FileText, search_files: Search, write_file: FilePen,
   edit_file: FilePen, move_file: FilePen, delete_file: Trash2, analyze_project: Search, create_project: Folder, project_tasks: ListTodo,
-  run_command: Terminal, diagnose: Stethoscope, web_search: Globe, fetch_url: Globe, http_request: Plug, open_url: ExternalLink, open_app: AppWindow, remember: Brain, recall: Brain, forget: Brain,
+  run_command: Terminal, diagnose: Stethoscope, web_search: Globe, fetch_url: Globe, http_request: Plug, open_url: ExternalLink, open_app: AppWindow, window_list: AppWindow, window_look: Eye, window_click: MousePointerClick, window_scroll: MousePointerClick, window_key: Keyboard, window_type: Keyboard, remember: Brain, recall: Brain, forget: Brain,
 };
 
 const states = {

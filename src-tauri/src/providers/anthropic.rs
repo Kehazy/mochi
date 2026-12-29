@@ -46,9 +46,15 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
                     Block::ToolUse { id, name, input } => {
                         Some(json!({"type": "tool_use", "id": id, "name": name, "input": input}))
                     }
-                    Block::ToolResult { tool_use_id, content, is_error, .. } => Some(json!({
-                        "type": "tool_result", "tool_use_id": tool_use_id, "content": content, "is_error": is_error
-                    })),
+                    Block::ToolResult { tool_use_id, content, is_error, images, .. } => {
+                        let content = if images.is_empty() {
+                            json!(content)
+                        } else {
+                            let pictures = images.iter().map(|p| json!({"type": "image", "source": {"type": "base64", "media_type": p.media_type, "data": p.data}}));
+                            std::iter::once(json!({"type": "text", "text": content})).chain(pictures).collect()
+                        };
+                        Some(json!({"type": "tool_result", "tool_use_id": tool_use_id, "content": content, "is_error": is_error}))
+                    }
                 })
                 .collect();
             (!content.is_empty()).then(|| json!({"role": m.role, "content": content}))

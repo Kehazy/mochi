@@ -29,11 +29,15 @@ pub(crate) fn body(req: &ChatRequest) -> Value {
                 Block::ToolUse { id, name, input: args } => input.push(json!({
                     "type": "function_call", "call_id": id, "name": name, "arguments": args.to_string()
                 })),
-                Block::ToolResult { tool_use_id, content, is_error, .. } => input.push(json!({
-                    "type": "function_call_output",
-                    "call_id": tool_use_id,
-                    "output": if *is_error { trf!("ERREUR : {content}", "ERROR: {content}") } else { content.clone() }
-                })),
+                Block::ToolResult { tool_use_id, content, is_error, images, .. } => {
+                    let text = if *is_error { trf!("ERREUR : {content}", "ERROR: {content}") } else { content.clone() };
+                    let output = if images.is_empty() {
+                        json!(text)
+                    } else {
+                        std::iter::once(json!({"type": "input_text", "text": text})).chain(images.iter().map(|p| json!({"type": "input_image", "image_url": p.url()}))).collect()
+                    };
+                    input.push(json!({"type": "function_call_output", "call_id": tool_use_id, "output": output}));
+                }
             }
         }
     }

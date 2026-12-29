@@ -11,7 +11,7 @@ src-tauri/src/
   mcp.rs             Serveurs MCP ajoutés par l'utilisateur (kit officiel `rmcp`)
   tools/             Outils, regroupés en plugins
   providers/         Anthropic, OpenAI, xAI, OpenRouter, Ollama
-  security/          Chemins, secrets, confirmations, processus, réseau
+  security/          Chemins, secrets, confirmations, processus, réseau, écran
   team/              Équipe : profils, orchestrateur, messages, fichiers communs
   commands.rs        Points d'entrée appelés par l'interface
   events.rs          Évènements temps réel

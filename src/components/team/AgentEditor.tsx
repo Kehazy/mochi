@@ -25,6 +25,7 @@ const toolNames: Record<string, string> = {
   create_project: tr("Créer un projet", "Create a project"), project_tasks: tr("Tâches du projet", "Project tasks"), run_command: tr("Exécuter une commande", "Run a command"), diagnose: tr("Compiler, tester, lint", "Build, test, lint"),
   web_search: tr("Recherche web", "Web search"), fetch_url: tr("Lire une page web", "Read a web page"), http_request: tr("Appeler une API", "Call an API"),
   open_url: tr("Ouvrir un site", "Open a website"), open_app: tr("Ouvrir une application", "Open an application"),
+  window_list: tr("Lister les fenêtres", "List windows"), window_look: tr("Regarder une fenêtre", "Look at a window"), window_click: tr("Cliquer", "Click"), window_scroll: tr("Faire défiler", "Scroll"), window_key: tr("Appuyer sur une touche", "Press a key"), window_type: tr("Taper un texte", "Type text"),
 };
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -202,7 +203,7 @@ export function AgentEditor({ agent }: { agent: Profile }) {
             <div className="space-y-3">
               {groups.map((g) => (
                 <div key={g.id}>
-                  <p className="mb-1 text-[13px] text-muted">{g.name}{boot!.settings.plugins[g.id]?.enabled === false && tr(", désactivé dans les paramètres", ", disabled in settings")}</p>
+                  <p className="mb-1 text-[13px] text-muted">{g.name}{!g.settings.enabled && tr(", désactivé dans les paramètres", ", disabled in settings")}</p>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1">
                     {g.tools.map((t) => (
                       <label key={t} className="flex cursor-pointer items-center gap-2.5 py-0.5">

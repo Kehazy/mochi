@@ -4,7 +4,7 @@ import { ModelPicker } from "../components/ModelPicker";
 import { Button, IconButton, Input, Row, Select, Switch } from "../components/ui";
 import { useApp, type SettingsTab } from "../hooks/useApp";
 import { api } from "../services/api";
-import type { Connector, McpServer, McpTool, Memory, Policy, ProviderInfo, Settings } from "../services/types";
+import type { Connector, McpServer, McpTool, Memory, PluginInfo, Policy, ProviderInfo, Settings } from "../services/types";
 import { tr } from "../services/i18n";
 
 /** Champ enregistré quand on le quitte ou sur Entrée. */
@@ -123,13 +123,14 @@ function Models() {
 function Plugins() {
   const { boot, saveSettings } = useApp();
   const { settings } = boot!;
-  const update = (id: string, patch: { enabled?: boolean; policy?: Policy }) =>
-    void saveSettings({ plugins: { ...settings.plugins, [id]: { ...(settings.plugins[id] ?? { enabled: true, policy: "standard" }), ...patch } } });
+  /** Réglage enregistré, sinon celui que le moteur applique par défaut. */
+  const current = (p: PluginInfo) => settings.plugins[p.id] ?? p.settings;
+  const update = (p: PluginInfo, patch: { enabled?: boolean; policy?: Policy }) => void saveSettings({ plugins: { ...settings.plugins, [p.id]: { ...current(p), ...patch } } });
   return (
     <>
       <p className="mb-2 max-w-prose text-muted">{tr("Un plugin désactivé est invisible pour l'agent. Les actions critiques, comme supprimer un fichier ou lire un secret, demandent toujours votre accord.", "A disabled plugin is invisible to the agent. Critical actions, such as deleting a file or reading a secret, always require your approval.")}</p>
       {boot!.plugins.map((p) => {
-        const s = settings.plugins[p.id] ?? { enabled: true, policy: "standard" as Policy };
+        const s = current(p);
         return (
           <div key={p.id} className="border-b border-line py-5 last:border-0">
             <div className="flex items-start gap-4">
@@ -142,17 +143,20 @@ function Plugins() {
                 <span className="text-[13px] text-muted">{tr("Toujours actif", "Always on")}</span>
               ) : (
                 <>
-                  <Select className="max-w-52" value={s.policy} disabled={!s.enabled} aria-label={tr(`Confirmations de ${p.name}`, `Confirmations for ${p.name}`)} onChange={(e) => update(p.id, { policy: e.target.value as Policy })}>
+                  <Select className="max-w-52" value={s.policy} disabled={!s.enabled} aria-label={tr(`Confirmations de ${p.name}`, `Confirmations for ${p.name}`)} onChange={(e) => update(p, { policy: e.target.value as Policy })}>
                     <option value="strict">{tr("Demander pour tout", "Ask for everything")}</option>
                     <option value="standard">{tr("Demander si sensible", "Ask if sensitive")}</option>
                     <option value="auto">{tr("Automatique", "Automatic")}</option>
                   </Select>
-                  <div className="pt-1.5"><Switch checked={s.enabled} label={tr(`Activer ${p.name}`, `Enable ${p.name}`)} onChange={(enabled) => update(p.id, { enabled })} /></div>
+                  <div className="pt-1.5"><Switch checked={s.enabled} label={tr(`Activer ${p.name}`, `Enable ${p.name}`)} onChange={(enabled) => update(p, { enabled })} /></div>
                 </>
               )}
             </div>
             {p.id === "commands" && s.enabled && s.policy === "auto" && (
               <p className="mt-3 text-[13px] text-warn">{tr("En mode automatique, l'agent exécute des commandes avec vos droits Windows sans vous consulter. Réservez-le à un dossier que vous pouvez perdre.", "In automatic mode, the agent runs commands with your Windows permissions without asking you. Use it only for a folder you can afford to lose.")}</p>
+            )}
+            {p.id === "screen" && s.enabled && (
+              <p className="mt-3 text-[13px] text-warn">{tr("MOCHI prend la souris et le clavier. Les captures des fenêtres autorisées sont envoyées à votre fournisseur d'IA : fermez ce que vous ne voulez pas montrer. Appuyez sur Ctrl+Alt+S pour tout arrêter.", "MOCHI takes the mouse and keyboard. Captures of the allowed windows are sent to your AI provider: close anything you do not want to show. Press Ctrl+Alt+S to stop everything.")}</p>
             )}
             {p.id === "web" && s.enabled && (
               <div className="mt-4 flex flex-wrap items-center gap-3">

@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use mochi_lib::{events::AgentEvent, providers::Picture};
+use mochi_lib::{events::AgentEvent, providers::{Block, Picture, Role}};
 use serde_json::{json, Value};
 
 fn data(events: &[Value]) -> Reply {
@@ -58,6 +58,31 @@ async fn une_image_dans_chaque_protocole() {
 
     let q = with_image("ollama", Reply::ok("{\"message\":{\"content\":\"Vu\"},\"done\":true}\n")).await;
     assert_eq!(q["messages"].as_array().unwrap().last().unwrap()["images"], json!([pixel().data]));
+}
+
+/// Une capture renvoyée par un outil, relue au tour suivant.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_capture_dans_chaque_protocole() {
+    let url = format!("data:image/png;base64,{}", pixel().data);
+    let done = data(&[json!({"type": "response.output_item.done", "item": {"type": "message", "content": [{"type": "output_text", "text": "Vu"}]}}), json!({"type": "response.completed", "response": {"usage": {}}})]);
+    let chat = data(&[json!({"choices": [{"delta": {"content": "Vu"}, "finish_reason": "stop"}]})]);
+    for (provider, reply) in [("anthropic", claude("Vu.", &[])), ("openai", done), ("xai", chat), ("ollama", Reply::ok("{\"message\":{\"content\":\"Vu\"},\"done\":true}\n"))] {
+        let mut r = rig(vec![reply], |s| s.provider = provider.into()).await;
+        let add = |role, blocks| r.store.add_message(&r.conv, "avant", role, blocks).unwrap();
+        add(Role::User, vec![Block::Text { text: "regarde".into() }]);
+        add(Role::Assistant, vec![Block::ToolUse { id: "c1".into(), name: "window_look".into(), input: json!({"window": 1}) }]);
+        add(Role::User, vec![Block::ToolResult { tool_use_id: "c1".into(), name: "window_look".into(), content: "Capture".into(), is_error: false, images: vec![pixel()] }]);
+        assert_eq!(r.go("Alors ?", allow).await.run.status, "completed", "{provider}");
+        let q = r.sent(0);
+        let list = q["messages"].as_array().or(q["input"].as_array()).unwrap();
+        let ok = match provider {
+            "anthropic" => list.iter().any(|m| m["content"][0]["content"][1]["source"]["data"] == json!(pixel().data)),
+            "openai" => list.iter().any(|m| m["output"][1] == json!({"type": "input_image", "image_url": url})),
+            "xai" => list.iter().any(|m| m["role"] == "tool") && list.iter().any(|m| m["role"] == "user" && m["content"][0]["image_url"]["url"] == json!(url)),
+            _ => list.iter().any(|m| m["images"] == json!([pixel().data])),
+        };
+        assert!(ok, "{provider} : {q}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

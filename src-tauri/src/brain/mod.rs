@@ -61,11 +61,12 @@ fn elide(text: &str) -> String {
 
 fn elide_block(b: &Block) -> Block {
     match b {
-        Block::ToolResult { tool_use_id, name, content, is_error } => Block::ToolResult {
+        Block::ToolResult { tool_use_id, name, content, is_error, .. } => Block::ToolResult {
             tool_use_id: tool_use_id.clone(),
             name: name.clone(),
             content: elide(content),
             is_error: *is_error,
+            images: vec![],
         },
         Block::ToolUse { id, name, input } => {
             let mut input = input.clone();
@@ -83,8 +84,17 @@ fn elide_block(b: &Block) -> Block {
 
 /// Pour un modèle qui ne lit pas les images : il doit savoir qu'il ne les a pas reçues.
 pub fn without_images(messages: &mut [Message]) {
-    for b in messages.iter_mut().flat_map(|m| m.blocks.iter_mut()).filter(|b| matches!(b, Block::Image(_))) {
-        *b = Block::Context { text: tr!("[image non transmise : ce modèle ne lit pas les images. Dis-le à l'utilisateur.]", "[image not sent: this model does not read images. Tell the user.]").into() };
+    let note = tr!("[image non transmise : ce modèle ne lit pas les images. Dis-le à l'utilisateur.]", "[image not sent: this model does not read images. Tell the user.]");
+    for b in messages.iter_mut().flat_map(|m| m.blocks.iter_mut()) {
+        match b {
+            Block::Image(_) => *b = Block::Context { text: note.into() },
+            Block::ToolResult { images, content, .. } if !images.is_empty() => {
+                images.clear();
+                content.push('\n');
+                content.push_str(note);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -187,6 +197,7 @@ fn interrupted((id, name): &(String, String)) -> Block {
         name: name.clone(),
         content: tr!("Action interrompue avant la fin : résultat inconnu. Vérifie l'état réel avant de continuer.", "Action interrupted before the end: result unknown. Check the actual state before continuing.").into(),
         is_error: true,
+        images: vec![],
     }
 }
 
@@ -201,7 +212,7 @@ pub fn estimate(messages: &[Message]) -> usize {
             Block::Image(_) => 4800,
             Block::Opaque { raw, .. } => raw.to_string().len(),
             Block::ToolUse { input, .. } => input.to_string().len() + 60,
-            Block::ToolResult { content, .. } => content.len() + 60,
+            Block::ToolResult { content, images, .. } => content.len() + 60 + images.len() * 4800,
         })
         .sum();
     chars / 3
@@ -252,7 +263,7 @@ mod tests {
                 Block::Opaque { provider: "anthropic".into(), raw: json!({"type": "thinking"}), summary: String::new() },
                 Block::ToolUse { id: id.clone(), name: "read_file".into(), input: json!({"path": "a"}) },
             ]),
-            row(seq + 1, Role::User, vec![Block::ToolResult { tool_use_id: id, name: "read_file".into(), content: "x".repeat(size), is_error: false }]),
+            row(seq + 1, Role::User, vec![Block::ToolResult { tool_use_id: id, name: "read_file".into(), content: "x".repeat(size), is_error: false, images: vec![] }]),
         ]
     }
 

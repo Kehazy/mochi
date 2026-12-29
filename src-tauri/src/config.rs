@@ -180,7 +180,8 @@ impl Default for Settings {
 
 impl Settings {
     pub fn plugin(&self, id: &str) -> PluginSettings {
-        self.plugins.get(id).cloned().unwrap_or_default()
+        // Agir à l'écran est trop puissant pour être actif sans que l'utilisateur l'ait voulu.
+        self.plugins.get(id).cloned().unwrap_or_else(|| PluginSettings { enabled: id != "screen", ..Default::default() })
     }
 
     pub fn base_url(&self, provider: &str) -> String {
@@ -276,6 +277,13 @@ mod tests {
         assert!(!ok(vec![server("a", "", "", "")]) && !ok(vec![server("a", "x", "https://b.fr", "")]));
         assert!(!ok(vec![server("a", "", "http://exemple.com/mcp", "")]), "un secret circulerait en clair");
         assert!(!ok(vec![server("a", "x", "", "A B")]) && !ok(vec![server("Mon é", "x", "", ""), server("mon è", "y", "", "")]));
+    }
+
+    #[test]
+    fn l_ecran_est_desactive_par_defaut() {
+        let s = Settings::default();
+        assert!(!s.plugin("screen").enabled && s.plugin("files").enabled);
+        assert!(!crate::tools::active(&s).iter().any(|(_, t)| t.spec().name.starts_with("window_")));
     }
 
     #[test]

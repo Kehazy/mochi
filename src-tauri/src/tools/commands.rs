@@ -67,7 +67,7 @@ impl Tool for RunCommand {
             text: format!("{}\n\n{body}", describe(r.end, secs)),
             failed: r.end != End::Exited(0),
             effects: vec![effect],
-            signal: None,
+            ..Default::default()
         })
     }
 }
@@ -187,7 +187,7 @@ impl Tool for Diagnose {
             }
         }
         let _ = tr_write!(text, "\nSortie :\n{}", "\nOutput:\n{}", if r.output.trim().is_empty() { tr!("[aucune sortie]", "[no output]") } else { r.output.trim_end() });
-        Ok(ToolOutput { text, failed: r.end != End::Exited(0), effects: vec![effect], signal: None })
+        Ok(ToolOutput { text, failed: r.end != End::Exited(0), effects: vec![effect], ..Default::default() })
     }
 }
 

@@ -70,6 +70,8 @@ For a team mission, open **Team** and choose a shared folder. **Limits** caps th
 
 **Providers:** Anthropic, OpenAI, xAI, OpenRouter, and Ollama locally, without a key, with a model that supports tools.
 
+**Screen control:** turn it on in **Settings > Plugins**. MOCHI looks at a window, clicks and types in it for you, with your approval for each application and each text. **Ctrl+Alt+S** stops everything. It needs a model that reads images.
+
 **MCP servers:** in **Settings > MCP servers**, add a program or an address to give MOCHI new tools. For a team, tick the server in the profile of each agent that should use it. Anything sent requires approval.
 
 ## Development

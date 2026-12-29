@@ -311,6 +311,7 @@ impl Agent {
                         name: name.clone(),
                         content: content.into(),
                         is_error: true,
+                        images: vec![],
                     };
                     let result = if run.cancel.is_cancelled() {
                         refuse(tr!("Action non exécutée : l'utilisateur a arrêté la tâche.", "Action not executed: the user stopped the task."))
@@ -437,7 +438,7 @@ impl Agent {
                         continue;
                     }
                 }
-                e if !blind && e.refuses_images() && rows.iter().any(|r| r.blocks.iter().any(|b| matches!(b, Block::Image(_)))) => {
+                e if !blind && e.refuses_images() && rows.iter().any(|r| r.blocks.iter().any(Block::has_image)) => {
                     blind = true;
                     self.exec.emit(conv, AgentEvent::Notice { text: trf!("Images non transmises, ce modèle les refuse. {e}", "Images not sent, this model refuses them. {e}") });
                     continue;

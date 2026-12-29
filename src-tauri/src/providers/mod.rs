@@ -63,7 +63,21 @@ pub enum Block {
     /// Bloc propre à un fournisseur (raisonnement signé ou chiffré), renvoyé tel quel à ce seul fournisseur.
     Opaque { provider: String, raw: Value, #[serde(default)] summary: String },
     ToolUse { id: String, name: String, input: Value },
-    ToolResult { tool_use_id: String, name: String, content: String, is_error: bool },
+    ToolResult {
+        tool_use_id: String,
+        name: String,
+        content: String,
+        is_error: bool,
+        /// Captures de fenêtres.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<Picture>,
+    },
+}
+
+impl Block {
+    pub(crate) fn has_image(&self) -> bool {
+        matches!(self, Self::Image(_)) || matches!(self, Self::ToolResult { images, .. } if !images.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,7 +88,11 @@ pub struct Message {
 
 impl Message {
     pub(crate) fn pictures(&self) -> impl Iterator<Item = &Picture> {
-        self.blocks.iter().filter_map(|b| if let Block::Image(p) = b { Some(p) } else { None })
+        self.blocks.iter().flat_map(|b| match b {
+            Block::Image(p) => std::slice::from_ref(p),
+            Block::ToolResult { images, .. } => images,
+            _ => &[],
+        })
     }
 
     /// Texte adressé au modèle, contexte inclus.

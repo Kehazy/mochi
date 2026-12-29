@@ -194,6 +194,20 @@ async fn ouvrir_un_site_demande_un_accord() {
     assert!(a.iter().all(|x| x.effects == json!([])));
 }
 
+/// Refusé avant d'agir : ce test ne touche ni à la souris ni au clavier.
+#[tokio::test(flavor = "multi_thread")]
+async fn voir_les_fenetres_demande_un_accord_meme_en_automatique() {
+    let list = [("window_list", json!({})), ("window_look", json!({"window": 0})), ("window_type", json!({"window": 0, "text": "x"}))];
+    let mut r = rig(vec![claude("", &list), claude("ok", &[])], |s| {
+        s.plugins.insert("screen".into(), PluginSettings { enabled: true, policy: PluginPolicy::Auto });
+    })
+    .await;
+    let f = r.go("Regarde", |_| Some(mochi_lib::security::approval::Decision::Deny { feedback: String::new() })).await;
+    assert_eq!(f.approvals.iter().map(|a| a.tool.as_str()).collect::<Vec<_>>(), ["window_list"]);
+    let a = r.store.actions(&r.conv).unwrap();
+    assert_eq!(a.iter().map(|x| x.status.as_str()).collect::<Vec<_>>(), ["denied", "error", "error"], "{a:?}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn plugin_desactive() {
     let mut r = rig(vec![], |s| {

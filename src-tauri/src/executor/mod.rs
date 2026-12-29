@@ -5,7 +5,7 @@ use crate::{
     events::{AgentEvent, Envelope, EventSink},
     memory::{new_id, now, ActionRow, Store},
     planner::Plan,
-    providers::{Block, Usage},
+    providers::{Block, Picture, Usage},
     security::{
         approval::{Approvals, Decision, PendingApproval},
         needs_approval,
@@ -131,9 +131,10 @@ impl Executor {
         };
         self.record(run, &action);
 
+        let mut images = vec![];
         let start = Instant::now();
         let outcome = match tool {
-            Some((plugin, tool)) => self.perform(run, settings, plugin, tool.as_ref(), input, &mut action).await,
+            Some((plugin, tool)) => self.perform(run, settings, plugin, tool.as_ref(), input, &mut action, &mut images).await,
             None => Outcome::Error(tr!("Cet outil n'existe pas ou son plugin est désactivé.", "This tool does not exist or its plugin is disabled.").into()),
         };
         action.duration_ms = start.elapsed().as_millis() as i64;
@@ -152,7 +153,7 @@ impl Executor {
         action.output = tools::truncate_middle(&text, 12_000);
         action.effects = serde_json::from_str(&redact(&action.effects.to_string(), &secrets)).unwrap_or(json!([]));
         self.record(run, &action);
-        Block::ToolResult { tool_use_id: id.into(), name: name.into(), content: text, is_error }
+        Block::ToolResult { tool_use_id: id.into(), name: name.into(), content: text, is_error, images }
     }
 
     fn record(&self, run: &RunState, action: &ActionRow) {
@@ -162,6 +163,7 @@ impl Executor {
         self.emit(&run.conversation_id, AgentEvent::Action { action: action.clone() });
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn perform(
         &self,
         run: &RunState,
@@ -170,6 +172,7 @@ impl Executor {
         tool: &dyn Tool,
         input: &Value,
         action: &mut ActionRow,
+        images: &mut Vec<Picture>,
     ) -> Outcome {
         if let Err(e) = tools::validate(&tool.spec().schema, input) {
             return Outcome::Error(e);
@@ -213,7 +216,7 @@ impl Executor {
         if granted {
             action.decision = "approved_task".into();
         }
-        if needs_approval(assessment.risk, policy, granted) {
+        if needs_approval(assessment.risk, policy, granted) || (assessment.first_time && !granted) {
             let approval = PendingApproval {
                 id: new_id(),
                 conversation_id: run.conversation_id.clone(),
@@ -289,6 +292,7 @@ impl Executor {
             Err(e) => Outcome::Error(e),
             Ok(out) => {
                 action.effects = json!(out.effects);
+                *images = out.images;
                 if let Some((team, root)) = shared {
                     team.guard.after(root, &action.tool, input, &out.effects);
                 }

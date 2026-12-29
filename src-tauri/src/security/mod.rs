@@ -4,6 +4,7 @@ pub mod approval;
 pub mod net;
 pub mod paths;
 pub mod process;
+pub mod screen;
 pub mod secrets;
 
 use crate::config::PluginPolicy;

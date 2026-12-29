@@ -138,7 +138,8 @@ export type Effect =
   | { kind: "command"; command: string; exit_code: number | null }
   | { kind: "http_sent"; method: string; url: string; status: number }
   | { kind: "opened"; target: string }
-  | { kind: "mcp"; server: string; tool: string };
+  | { kind: "mcp"; server: string; tool: string }
+  | { kind: "screen"; app: string; action: string };
 
 export interface Action {
   id: string;

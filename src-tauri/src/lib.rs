@@ -98,6 +98,13 @@ pub fn run() {
             let sink = Arc::new(WindowSink { app: app.handle().clone(), store: store.clone() });
             let agent = agent::Agent::new(store.clone(), secrets.clone(), approvals.clone(), sink);
             let team = team::Team::new(agent.clone())?;
+            let (a, t) = (agent.clone(), team.clone());
+            security::screen::on_stop(Box::new(move || {
+                t.running().iter().for_each(|id| {
+                    t.stop(id);
+                });
+                a.stop_all();
+            }));
             app.manage(commands::AppState { store, secrets, approvals, agent, team });
             Ok(())
         })
